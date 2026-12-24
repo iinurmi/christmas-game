@@ -10,7 +10,10 @@
   color: var(--cream);
   background: var(--night);
 }
-* { box-sizing: border-box; }
+/* Phones: a finger may only scroll up and down. No zooming, no pull-to-refresh, no swiping to another page. */
+* { box-sizing: border-box; touch-action: pan-y; }
+html, body { overscroll-behavior: none; }
+body:has(main.playing) * { touch-action: none; }
 [hidden] { display: none !important; }
 body {
   margin: 0;
@@ -35,7 +38,7 @@ canvas.elf { display: block; }
 label { display: block; font-weight: 700; margin: 14px 0 6px; }
 input { width: 100%; font: inherit; font-size: 20px; padding: 13px 15px; border: 3px solid transparent; border-radius: 14px; background: var(--cream); color: var(--ink); }
 input#code { text-transform: uppercase; letter-spacing: 8px; font-weight: 800; }
-button { font: inherit; font-weight: 800; font-size: 19px; min-height: 52px; padding: 10px 18px; border: 0; border-radius: 14px; color: var(--ink); background: var(--cream); cursor: pointer; touch-action: manipulation; }
+button { font: inherit; font-weight: 800; font-size: 19px; min-height: 52px; padding: 10px 18px; border: 0; border-radius: 14px; color: var(--ink); background: var(--cream); cursor: pointer; }
 button.main { background: var(--red); color: #fff; font-size: 22px; min-height: 60px; }
 button.quiet { background: rgba(255,255,255,.12); color: var(--cream); font-size: 14px; min-height: 44px; padding: 6px 12px; }
 button:disabled { opacity: .5; cursor: default; }
@@ -59,7 +62,7 @@ ul.elves.crowd { grid-template-columns: repeat(4, 1fr); gap: 6px; font-size: 14p
 .away { opacity: .45; }
 
 #stage { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; }
-#stage canvas { display: block; border-radius: 18px; touch-action: none; }
+#stage canvas { display: block; border-radius: 18px; }
 .track { height: 9px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; margin-bottom: 6px; }
 .track i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); transition: transform .2s; border-radius: 5px; }
 

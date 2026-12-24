@@ -321,6 +321,7 @@ function beginRound(key, me) {
   const stage = h('div', { id: 'stage' }, canvas);
   show(`Round ${r.index + 1} of ${r.total}`, h('div', { class: 'track' }, bar), stage);
   main.className = 'playing';
+  guardBack();
   setTempo(r.speed);
 
   const self = { key, r, canvas, bar, stage, color: COLORS[me.color], finished: me.done ? { quality: me.progress, at: -9999 } : null, count: null, sentAt: 0, sent: -1, oops: 0 };
@@ -366,6 +367,17 @@ addEventListener('keydown', (e) => { if (round && !e.repeat) round.onKey(e); });
 addEventListener('keyup', (e) => { if (KEYS[e.key]) round?.game.keyUp?.(KEYS[e.key]); });
 // Leaving the page while holding a key never sends its keyup.
 addEventListener('blur', () => { for (const dir of Object.values(KEYS)) round?.game.keyUp?.(dir); });
+
+// ---------- keeping the browser's own gestures out of the game ----------
+// iPhones ignore some of the zoom rules in the CSS, and swipe back from the screen edge unless the touch is claimed here.
+addEventListener('touchstart', (e) => { if (round && e.cancelable && !e.target.closest?.('button')) e.preventDefault(); }, { passive: false });
+addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false }); // pinch zoom on iPhones
+// Android's back swipe cannot be blocked. An extra history step takes the hit instead, so the player stays in the game.
+const gameOn = () => Boolean(seat) && (state?.phase === 'play' || state?.phase === 'scores');
+function guardBack() {
+  if (!history.state?.guard) history.pushState({ guard: true }, '');
+}
+addEventListener('popstate', () => { if (gameOn()) guardBack(); });
 
 function finishRound(self, t) {
   const quality = self.game.quality();
