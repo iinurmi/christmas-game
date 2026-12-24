@@ -96,7 +96,7 @@ test('picture guides draw for both versions', () => {
 test('only the less obvious challenges have a picture', () => {
   const has = (twist) => Object.keys(INFO).filter((id) => drawGuide(g, id, twist, 326, 0)).sort();
   assert.deepEqual(has(false), ['candles', 'drop', 'globe', 'lights', 'list', 'shop']);
-  assert.deepEqual(has(true), ['candles', 'drop', 'globe', 'lights', 'list', 'shop', 'wrap']);
+  assert.deepEqual(has(true), ['candles', 'drop', 'globe', 'ham', 'lights', 'list', 'shop', 'wrap']);
 });
 
 test('cards stay short, and only mention a change to players who saw the other version', () => {
@@ -230,4 +230,114 @@ test('list: 10 different names per round, and everyone gets a turn at nice and n
   }
   assert.equal(nice.size, NAMES.length);
   assert.equal(naughty.size, NAMES.length);
+});
+
+test('brush: rubbing every tooth cleans them all, holding still cleans nothing', () => {
+  for (let seed = 1; seed <= 30; seed++) for (const twist of [false, true]) {
+    const s = setup('brush', seed, twist);
+    s.tick(100);
+    s.game.down(180, 300);
+    for (let i = 0; i < 20; i++) s.game.move(180, 300);
+    assert.equal(s.game.quality(), 0);
+    for (let t = 200, i = 0; t < s.env.duration && !s.log.finished; t += 16, i++) {
+      s.tick(t);
+      const across = Math.abs(((i * 30) % 640) - 320); // slow sweeps, a bit lower each time
+      s.game.move(20 + across, [280, 312, 354, 386][Math.floor((i * 30) / 320) % 4]);
+    }
+    assert.equal(s.game.quality(), 1, `seed ${seed}`);
+    assert.ok(s.log.finished);
+  }
+});
+
+test('ham: bonking every mouse and no kitten gives a full score', () => {
+  for (let seed = 1; seed <= 6; seed++) for (const twist of [false, true]) {
+    const s = setup('ham', seed, twist);
+    // Finds the mice like a player does: by tapping on a copy and seeing if it helps.
+    const taps = [];
+    for (let t = 0; t < s.env.duration && !s.log.finished; t += 100) {
+      s.tick(t);
+      const before = s.game.quality();
+      for (let x = 20; x < 360 && t % 300 === 0; x += 40) for (let y = 20; y < 520; y += 40) {
+        const c = setup('ham', seed, twist);
+        taps.forEach(([at, a, b]) => { c.tick(at); c.game.down(a, b); });
+        c.tick(t);
+        const was = c.game.quality();
+        c.game.down(x, y);
+        if (c.game.quality() > was) { s.game.down(x, y); taps.push([t, x, y]); }
+      }
+      assert.ok(s.game.quality() >= before);
+    }
+    assert.ok(s.game.quality() > 0.99, `seed ${seed} ${s.game.quality()}`);
+    assert.ok(s.log.finished);
+  }
+});
+
+test('sprout: good timing gives a full score, tapping wildly does not', () => {
+  let wild = 0;
+  for (let seed = 1; seed <= 60; seed++) for (const twist of [false, true]) {
+    const r = seeded(seed);
+    if (twist) for (let i = 0; i < 5; i++) r(); // the shuffle of the high throws
+    const s = setup('sprout', seed, twist);
+    const gap = (s.env.duration - 2000) / 5;
+    const times = Array.from({ length: 6 }, (_, i) => 1500 + i * gap + (i ? (r() - 0.5) * 160 : 0));
+    const m = setup('sprout', seed, twist);
+    for (let t = 0; t < s.env.duration; t += 10) {
+      if (!s.log.finished) { s.tick(t); if (times.some((k) => Math.abs(k - t) <= 5)) s.game.down(0, 0); }
+      if (!m.log.finished) { m.tick(t); if (t % 130 === 0) m.game.down(0, 0); }
+    }
+    assert.equal(s.game.quality(), 1, `seed ${seed}`);
+    assert.ok(s.log.finished);
+    wild += m.game.quality() / 120;
+  }
+  console.log('sprout average when tapping wildly', wild);
+  assert.ok(wild < 0.5);
+});
+
+test('hockey: a corner is always open for a player who waits, and wide shots never score', () => {
+  for (let seed = 1; seed <= 60; seed++) for (const twist of [false, true]) {
+    const a = seeded(seed)() * 6;
+    const s = setup('hockey', seed, twist);
+    const w = setup('hockey', seed, twist);
+    const flick = (game, dx) => { game.down(180, 420); game.move(180 + dx, 320); game.up(); };
+    for (let t = 0; t < s.env.duration; t += 16) {
+      w.tick(t);
+      flick(w.game, 90);
+      if (s.log.finished) continue;
+      s.tick(t);
+      const goalie = Math.sin(a + ((t + 400) / (twist ? 360 : 560)) * 1.45);
+      if (Math.abs(goalie) > 0.3) flick(s.game, goalie > 0 ? -25 : 25);
+    }
+    assert.equal(s.game.quality(), 1, `seed ${seed}`);
+    assert.ok(s.log.finished);
+    assert.equal(w.game.quality(), 0);
+  }
+});
+
+test('candy: 7 taps a second finishes in time, and no one is faster than the server allows', () => {
+  for (const twist of [false, true]) {
+    const s = setup('candy', 1, twist);
+    for (let t = 0; t < s.env.duration && !s.log.finished; t += 143) { s.tick(t); s.game.down(0, 0); }
+    assert.equal(s.game.quality(), 1);
+    const quick = setup('candy', 1, twist);
+    let t = 0;
+    for (; !quick.log.finished; t += 5) { quick.tick(t); quick.game.down(0, 0); }
+    assert.ok(t >= GAMES.candy.minMs, `${t}`);
+  }
+});
+
+test('traffic: steering to the gap in time clears every wave, also on ice', () => {
+  for (let seed = 1; seed <= 100; seed++) for (const twist of [false, true]) {
+    const r = seeded(seed);
+    let free = 1;
+    const lanes = Array.from({ length: 7 }, () => { free = [0, 1, 2].filter((k) => k !== free)[Math.floor(r() * 2)]; r(); r(); r(); return free; });
+    const s = setup('traffic', seed, twist);
+    const gap = (s.env.duration - 1950) / 6;
+    for (let t = 0; t <= s.env.duration && !s.log.finished; t += 16) {
+      s.tick(t);
+      const next = lanes.findIndex((_, i) => 1500 + i * gap > t - 20);
+      if (next >= 0 && t > 1500 + (next - 1) * gap + 150) s.game.down([60, 180, 300][lanes[next]], 0); // reacts 150 ms after the last wave
+    }
+    assert.equal(s.game.quality(), 1, `seed ${seed} ${twist}`);
+    assert.ok(s.log.finished);
+  }
 });

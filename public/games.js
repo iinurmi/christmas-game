@@ -112,6 +112,10 @@ const GUIDES = {
     one(W / 2 - 80, '#ffe08a', false);
     one(W / 2 + 80, '#ff6a5e', true);
   },
+  ham(g, y, twist, t) {
+    if (!twist) return false;
+    pair(g, y, (c, x, v) => big(c, x, v, 1.7, () => mouse(c, 0, 0, 1, t)), (c, x, v) => big(c, x, v + 8, 1.6, () => kitten(c, 0, 0, 1, t)));
+  },
 };
 function big(g, x, y, s, fn) {
   g.save();
@@ -168,6 +172,12 @@ export const INFO = {
   deer: { title: 'Reindeer Rodeo', verb: 'HOLD ON!', line: '', change: 'Grumpier!', fail: 'stars', win: 'Yee-ho-ho!', lose: 'Bucked off!' },
   snowball: { title: 'Snowball Shot', verb: 'THROW!', line: 'aim ahead', change: 'Smaller!', fail: 'snow', win: 'Bullseye!', lose: 'Snow way!' },
   draw: { title: 'Doodle Decoration', verb: 'LOOK!', line: 'then draw it', change: 'Quicker!', fail: 'lights', win: 'A real artist!', lose: 'Very abstract!' },
+  brush: { title: 'Goat Dentist', verb: 'BRUSH!', line: "the goat's teeth", change: 'Wriggly goat!', fail: 'stars', win: 'Minty fresh!', lose: 'Goat breath!' },
+  ham: { title: 'Ham Guard', verb: 'BONK!', line: 'the mice', twistLine: 'only the mice', change: 'Spare the kitten!', fail: 'stars', win: 'Ham saved!', lose: 'Just the bone!' },
+  sprout: { title: 'Sprout Tennis', verb: 'WHACK!', line: 'the sprouts back', change: 'High throws!', fail: 'stars', win: 'Game, set, sprout!', lose: 'Eat your greens!' },
+  hockey: { title: 'Gingerbread Hockey', verb: 'SHOOT!', line: 'swipe to score', change: 'Bigger goalie!', fail: 'snow', win: 'What a shot!', lose: 'Iced out!' },
+  candy: { title: 'Candy Cruncher', verb: 'EAT!', line: 'tap tap tap', change: 'Bigger candy!', fail: 'ribbon', win: 'Sugar rush!', lose: 'Tummy ache!' },
+  traffic: { title: 'Christmas Traffic', verb: 'DODGE!', line: 'the traffic', change: 'Icy road!', fail: 'snow', win: 'Home for Christmas!', lose: 'Honk honk!' },
 };
 /** What the card says. `seenOther`: this player has already played the other version in this room. */
 export function cardText(id, twist, seenOther) {
@@ -966,5 +976,674 @@ function draw(env, r) {
   };
 }
 
-const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw };
+// ---------- challenges added in 0.3.0 ----------
+/** How far the point (x, y) is from the line between a and b. */
+function away(x, y, [ax, ay], [bx, by]) {
+  const len = (bx - ax) ** 2 + (by - ay) ** 2;
+  const p = len ? clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / len) : 0;
+  return dist(x, y, ax + (bx - ax) * p, ay + (by - ay) * p);
+}
+
+function brush(env, r) {
+  const HARD = 110; // how much rubbing one stain needs
+  const teeth = Array.from({ length: 8 }, (_, i) => ({ x: 62 + (i % 4) * 60, y: i < 4 ? 262 : 336 }));
+  const stains = teeth.flatMap((k, tooth) => [-15, 15].map((dx) => ({
+    tooth, x: k.x + 28 + dx + (r() - 0.5) * 8, y: k.y + 34 + (r() - 0.5) * 34, size: 11 + r() * 5, left: HARD,
+  })));
+  const sway = (t) => (env.twist ? Math.sin((t / 520) * env.speed) * 34 : 0);
+  const shiny = {};
+  let from = null;
+  let tip = [262, 440];
+  let foam = [];
+  const quality = () => clamp(1 - stains.reduce((s, k) => s + k.left, 0) / (stains.length * HARD));
+  return {
+    quality,
+    down: (x, y) => { from = tip = [x, y]; },
+    move(x, y) {
+      if (!from) return;
+      const t = env.time();
+      const dx = sway(t);
+      const rub = Math.min(70, dist(x, y, ...from));
+      let hit = false;
+      for (const k of stains) {
+        if (!k.left || away(k.x + dx, k.y, from, [x, y]) > 30) continue;
+        k.left = Math.max(0, k.left - rub);
+        hit = true;
+        if (stains.every((q) => q.tooth !== k.tooth || !q.left) && shiny[k.tooth] === undefined) { shiny[k.tooth] = t; env.good(); }
+      }
+      if (hit) foam = [...foam.slice(-26), { x: x - dx, y, at: t }];
+      from = tip = [x, y];
+      env.progress(quality());
+      if (stains.every((k) => !k.left)) env.finish();
+    },
+    up: () => { from = null; },
+    draw(g, t) {
+      room(g, '#35627d', '#6b4630');
+      const wild = env.twist ? 1 : 0.35;
+      g.save();
+      g.translate(sway(t), 0);
+      // The Yule goat: straw coloured, curly horns, very surprised.
+      for (const d of [-1, 1]) {
+        line(g, [[W / 2 + d * 62, 96], [W / 2 + d * 104, 48], [W / 2 + d * 150, 62], [W / 2 + d * 154, 104], [W / 2 + d * 128, 112]], '#8a5a3c', 22);
+        line(g, [[W / 2 + d * 66, 90], [W / 2 + d * 106, 46]], '#a8754f', 9);
+        poly(g, [[W / 2 + d * 108, 140], [W / 2 + d * 176, 132 + Math.sin(t / 110) * 14 * wild], [W / 2 + d * 114, 184]], '#d9a94e');
+      }
+      box(g, 46, 76, W - 92, 374, 116, '#efc468');
+      for (let i = 0; i < 7; i++) line(g, [[W / 2 - 45 + i * 15, 84], [W / 2 - 54 + i * 18, 116 + (i % 2) * 10]], '#d9a94e', 7);
+      for (const d of [-1, 1]) {
+        const x = W / 2 + d * 50;
+        circle(g, x, 160, 27, '#fff');
+        const look = [clamp((tip[0] - x) / 14, -11, 11), clamp((tip[1] - 160) / 22, -9, 11)];
+        box(g, x + look[0] - 11, 160 + look[1] - 5, 22, 10, 4, INK); // goats have flat pupils
+        line(g, [[x - 24, 124 - d * 4], [x + 24, 124 + d * 4]], '#a8754f', 8);
+      }
+      circle(g, W / 2 - 13, 216, 5, '#a8754f');
+      circle(g, W / 2 + 13, 216, 5, '#a8754f');
+      box(g, 46, 240, W - 92, 186, 52, '#d8606e');
+      box(g, 54, 250, W - 108, 166, 44, '#5c1f35');
+      teeth.forEach((k, i) => {
+        box(g, k.x, k.y, 56, 70, 13, shiny[i] === undefined ? '#f3e6b8' : '#fff');
+        const age = t - shiny[i];
+        if (age < 900) star(g, k.x + 42, k.y + 16, 15 * Math.sin((age / 900) * Math.PI), '#8fd6ff');
+      });
+      for (const k of stains) {
+        if (!k.left) continue;
+        g.globalAlpha = 0.35 + 0.65 * (k.left / HARD);
+        circle(g, k.x, k.y, k.size, '#8a5228');
+        circle(g, k.x + 5, k.y + 6, k.size * 0.6, '#8a5228');
+        circle(g, k.x - 3, k.y - 3, 3, '#e4504a');
+        g.globalAlpha = 1;
+      }
+      for (const f of foam) {
+        const age = t - f.at;
+        if (age < 700) circle(g, f.x + Math.sin(f.at) * 16, f.y + Math.cos(f.at * 2) * 12, 9 * (1 - age / 700), 'rgba(255,255,255,.85)');
+      }
+      line(g, [[W / 2 - 20, 446], [W / 2, 482], [W / 2 + 20, 446]], '#d9a94e', 20);
+      g.restore();
+      const [x, y] = tip;
+      line(g, [[x + 26, y + 22], [x + 130, y + 118]], env.color, 17);
+      g.save();
+      g.translate(x, y);
+      g.rotate(0.75);
+      for (let i = 0; i < 6; i++) box(g, -32 + i * 11, -17, 8, 20, 3, i % 2 ? '#8fd6ff' : '#fff');
+      box(g, -36, 0, 74, 15, 7, env.color);
+      g.restore();
+    },
+  };
+}
+
+function mouse(g, x, y, d, t, dizzy = false) {
+  g.save();
+  g.translate(x, y);
+  g.scale(d, 1);
+  line(g, [[-20, 8], [-34, 4 + Math.sin(t / 60) * 6], [-46, 10]], '#e9a0ab', 4);
+  g.beginPath();
+  g.ellipse(0, 4, 25, 16, 0, 0, Math.PI * 2);
+  g.fillStyle = '#9aa0b8';
+  g.fill();
+  circle(g, 10, -11, 10, '#9aa0b8');
+  circle(g, 10, -11, 6, '#e9a0ab');
+  circle(g, 27, 5, 4, '#e9a0ab');
+  // a tiny robber mask
+  box(g, 9, -5, 15, 8, 4, INK);
+  if (dizzy) { line(g, [[13, -4], [19, 2]], '#fff', 2); line(g, [[19, -4], [13, 2]], '#fff', 2); } else circle(g, 18, -1, 2.4, '#fff');
+  if (!dizzy) for (const k of [-10, 6]) circle(g, k + Math.sin(t / 45 + k) * 5, 19, 5, '#e9a0ab');
+  g.restore();
+}
+function kitten(g, x, y, d, t) {
+  g.save();
+  g.translate(x, y);
+  g.scale(d, 1);
+  line(g, [[-20, 6], [-36, -6], [-32, -22 + Math.sin(t / 110) * 5]], '#f0953c', 8);
+  g.beginPath();
+  g.ellipse(-3, 6, 25, 15, 0, 0, Math.PI * 2);
+  g.fillStyle = '#f0953c';
+  g.fill();
+  for (const k of [-14, 6]) line(g, [[k, 16], [k + Math.sin(t / 60 + k) * 5, 24]], '#f0953c', 8);
+  poly(g, [[4, -8], [5, -28], [17, -17]], '#f0953c');
+  poly(g, [[32, -8], [32, -28], [20, -17]], '#f0953c');
+  circle(g, 18, -6, 17, '#f0953c');
+  circle(g, 12, -8, 4, INK);
+  circle(g, 25, -8, 4, INK);
+  circle(g, 13, -9, 1.5, '#fff');
+  circle(g, 26, -9, 1.5, '#fff');
+  poly(g, [[15, -1], [22, -1], [18.5, 3]], '#e4504a');
+  poly(g, [[7, -21], [30, -21], [13, -42]], '#37a878');
+  line(g, [[8, -21], [29, -21]], '#fff', 6);
+  circle(g, 13, -42, 5, '#fff');
+  g.restore();
+}
+function ham(env, r) {
+  const n = 11;
+  const run = 2300 / env.speed;
+  const HAM = [W / 2, 268];
+  const last = env.duration - run - 250;
+  const cats = env.twist ? shuffle([1, 1, 1, 0, 0, 0, 0, 0, 0, 0], r) : [];
+  const guests = Array.from({ length: n }, (_, i) => {
+    const a = r() * Math.PI * 2;
+    return { cat: Boolean(cats[i - 1]), at: 250 + ((last - 250) * i) / (n - 1), a, wob: r() * 6, state: null, end: 0 };
+  });
+  const total = guests.filter((k) => !k.cat).length;
+  const place = (k, t) => {
+    const p = clamp((t - k.at) / run);
+    const far = 1 - p * 0.78;
+    const side = Math.sin(p * 9 + k.wob) * 16;
+    return [HAM[0] + Math.cos(k.a) * 215 * far - Math.sin(k.a) * side, HAM[1] + Math.sin(k.a) * 245 * far + Math.cos(k.a) * side];
+  };
+  let hits = 0;
+  let wrong = 0;
+  let bites = 0;
+  let spoon = { at: -9999, x: 0, y: 0 };
+  const quality = () => clamp((hits - wrong) / total);
+  return {
+    quality,
+    down(x, y) {
+      const t = env.time();
+      spoon = { at: t, x, y };
+      const k = guests.filter((q) => !q.state && t >= q.at).map((q) => [dist(x, y, ...place(q, t)), q]).sort((a, b) => a[0] - b[0])[0];
+      if (!k || k[0] > 42) return env.sfx('swish');
+      k[1].state = 'bonk';
+      k[1].end = t;
+      if (k[1].cat) { wrong++; env.oops(); } else { hits++; env.good(); }
+      env.progress(quality());
+    },
+    update(t) {
+      for (const k of guests) {
+        if (k.state || t < k.at + run) continue;
+        k.state = 'ate';
+        k.end = k.at + run;
+        if (!k.cat) { bites++; env.oops(); }
+      }
+      if (guests.every((k) => k.state)) env.finish();
+    },
+    draw(g, t) {
+      g.fillStyle = '#a03c46';
+      g.fillRect(0, 0, W, H);
+      g.fillStyle = 'rgba(255,255,255,.09)';
+      for (let i = 0; i < 6; i++) { g.fillRect(i * 64, 0, 32, H); g.fillRect(0, i * 96, W, 48); }
+      // the ham, which gets smaller with every theft
+      const [hx, hy] = HAM;
+      const s = 1 - bites * 0.06;
+      g.beginPath();
+      g.ellipse(hx, hy + 12, 88, 56, 0, 0, Math.PI * 2);
+      g.fillStyle = '#e9edf7';
+      g.fill();
+      big(g, hx, hy, s, () => {
+        line(g, [[52, -4], [76, -14]], CREAM, 13);
+        circle(g, 80, -22, 8, CREAM);
+        circle(g, 84, -10, 8, CREAM);
+        g.beginPath();
+        g.ellipse(0, 0, 62, 43, 0, 0, Math.PI * 2);
+        g.fillStyle = '#c76a3f';
+        g.fill();
+        for (let i = -2; i <= 2; i++) { line(g, [[i * 20 - 12, -24], [i * 20 + 12, 24]], '#a24f2c', 3); circle(g, i * 20, i % 2 ? 12 : -10, 3.5, INK); }
+        g.beginPath();
+        g.ellipse(-45, 4, 19, 29, 0, 0, Math.PI * 2);
+        g.fillStyle = '#f2a3a0';
+        g.fill();
+        circle(g, -46, 4, 7, CREAM);
+      });
+      for (const k of guests) {
+        if (t < k.at) continue;
+        const age = t - k.end;
+        const d = Math.cos(k.a) > 0 ? -1 : 1;
+        if (!k.state) {
+          const [x, y] = place(k, t);
+          if (k.cat) kitten(g, x, y, d, t);
+          else mouse(g, x, y, d, t);
+        } else if (k.state === 'bonk' && age < 520) {
+          const [x, y] = place(k, k.end);
+          if (k.cat) { kitten(g, x, y, d, t); text(g, 'MEOW!', x, y - 58, 26, '#ffd84f', { outline: INK }); continue; }
+          g.save();
+          g.translate(x, y - age * 0.12);
+          g.scale(1 + 0.3 * Math.sin(age / 50), 0.6);
+          mouse(g, 0, 0, d, t, true);
+          g.restore();
+          for (let i = 0; i < 3; i++) star(g, x + Math.cos(age / 90 + i * 2.1) * 30, y - 32 + Math.sin(age / 90 + i * 2.1) * 9, 8, '#ffd84f');
+        } else if (k.state === 'ate') {
+          if (k.cat) { if (age < 700) kitten(g, ...place(k, k.end), d, t); continue; }
+          if (age > 900) continue;
+          const [x, y] = place(k, k.end - age * 2.6); // runs off with a slice
+          mouse(g, x, y, -d, t);
+          circle(g, x - d * 24, y - 6, 12, '#f2a3a0');
+          circle(g, x - d * 24, y - 6, 4, CREAM);
+        }
+      }
+      const age = t - spoon.at;
+      if (age < 220) {
+        g.save();
+        g.translate(spoon.x + 62, spoon.y + 62);
+        g.rotate(-Math.PI / 4 + 0.7 * clamp((age - 90) / 130));
+        line(g, [[0, 0], [0, -66]], '#d9a566', 11);
+        g.beginPath();
+        g.ellipse(0, -87, 20, 27, 0, 0, Math.PI * 2);
+        g.fillStyle = '#d9a566';
+        g.fill();
+        g.restore();
+      }
+    },
+  };
+}
+
+function sproutPic(g, x, y, s, turn = 0) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  circle(g, 0, 0, s, '#5fae4e');
+  g.beginPath();
+  g.arc(-s * 0.5, 0, s * 0.8, -1, 1);
+  g.moveTo(s * 0.9, -s * 0.2);
+  g.arc(s * 0.6, 0, s * 0.8, 2.1, 4.1);
+  g.strokeStyle = '#3c7f36';
+  g.lineWidth = s * 0.16;
+  g.stroke();
+  box(g, -s * 0.25, s * 0.75, s * 0.5, s * 0.4, 2, '#dfe8b5');
+  g.restore();
+}
+function sprout(env, r) {
+  const n = 6;
+  const PAN = [W / 2 + 62, 372];
+  const gap = (env.duration - 500 - 1500) / (n - 1);
+  // In the trickier version some sprouts are thrown in a slow, high arc.
+  const lobs = env.twist ? shuffle([1, 1, 1, 0, 0, 0], r) : [];
+  const balls = Array.from({ length: n }, (_, i) => ({
+    at: 1500 + i * gap + (i ? (r() - 0.5) * 160 : 0), fly: (lobs[i] ? 1250 : 760) / (0.75 + env.speed * 0.25), high: lobs[i] ? 210 : 40, state: null, end: 0, q: 0,
+  }));
+  let swing = -9999;
+  let late = 0;
+  const quality = () => clamp(balls.reduce((s, b) => s + b.q, 0) / n);
+  const hit = () => {
+    const t = env.time();
+    if (t - swing < 240) return;
+    swing = t;
+    const b = balls.find((k) => !k.state && Math.abs(k.at - t) < 330);
+    if (!b) return env.sfx('swish');
+    const off = Math.abs(b.at - t);
+    if (off > 170) { b.state = 'whiff'; late = t; env.sfx('swish'); return; } // far too early or late
+    b.state = 'hit';
+    b.end = t;
+    b.q = off < 85 ? 1 : 0.6;
+    env.good();
+    env.progress(quality());
+  };
+  return {
+    quality,
+    down: hit,
+    key: hit,
+    update(t) {
+      for (const b of balls) if ((!b.state || b.state === 'whiff') && t > b.at + 175) { b.state = 'splat'; b.end = t; env.oops(); }
+      const end = balls[n - 1];
+      if (end.state && end.state !== 'whiff' && t > end.end + 280) env.finish();
+    },
+    draw(g, t) {
+      room(g, '#3c6b52', '#6b4630');
+      const next = balls.find((b) => !b.state && t > b.at - b.fly - 200);
+      const bonked = balls.findLast((b) => b.state === 'hit' && t - b.end > 330 && t - b.end < 900);
+      const throwing = next && t < next.at - next.fly + 150;
+      santa(g, W / 2 - 40, 128 + (throwing ? -12 : 0) + (bonked ? Math.sin(t / 25) * 3 : 0), 1.15);
+      if (bonked) for (let i = 0; i < 3; i++) star(g, W / 2 - 40 + Math.cos(t / 130 + i * 2.1) * 42, 56 + Math.sin(t / 130 + i * 2.1) * 10, 9, '#ffd84f');
+      // the dinner table between the two
+      poly(g, [[56, 200], [W - 56, 200], [W + 10, 296], [-10, 296]], '#e9edf7');
+      poly(g, [[-10, 296], [W + 10, 296], [W + 10, 322], [-10, 322]], '#c3cbe0');
+      circle(g, 250, 226, 22, '#fff');
+      for (const [x, y] of [[240, 220], [257, 218], [249, 209]]) sproutPic(g, x, y, 10);
+      box(g, 92, 214, 13, 30, 4, '#e4504a');
+      poly(g, [[98, 190], [105, 206], [98, 212], [92, 206]], '#ffae2e');
+      const hurt = balls.findLast((b) => b.state === 'splat' && t - b.end < 420);
+      const ex = 118;
+      elf(g, ex, 418, 1.05, { color: env.color, mood: hurt ? 'sad' : 'happy', t: 0 });
+      if (hurt) {
+        sproutPic(g, ex, 408, 25);
+        for (let i = 0; i < 7; i++) circle(g, ex + Math.cos(i * 0.9) * (24 + (t - hurt.end) / 9), 408 + Math.sin(i * 0.9) * (24 + (t - hurt.end) / 9), 5, '#8fce74');
+      }
+      // the frying pan
+      const s = clamp((t - swing) / 190);
+      g.save();
+      g.translate(ex + 50, 402);
+      g.rotate(s < 1 ? -Math.sin(s * Math.PI) * 0.75 : 0);
+      g.translate(-ex - 50, -402);
+      line(g, [[ex + 46, 404], [PAN[0] - 6, PAN[1] + 14]], '#8a5a3c', 13);
+      circle(g, PAN[0] + 14, PAN[1], 39, '#23252f');
+      circle(g, PAN[0] + 14, PAN[1], 31, '#434857');
+      g.restore();
+      const tx = PAN[0] + 14;
+      for (const b of balls) {
+        if (b.state === 'hit') {
+          const p = (t - b.end) / 330;
+          if (p < 1) sproutPic(g, tx + (W / 2 - 40 - tx) * p, PAN[1] + (105 - PAN[1]) * p, 22 - 9 * p, p * 9);
+          if (p < 1.6) text(g, b.q === 1 ? 'BONG!' : 'bonk', tx + 6, PAN[1] - 66 - p * 16, b.q === 1 ? 32 : 24, '#ffd84f', { outline: INK });
+          continue;
+        }
+        const p = (t - b.at + b.fly) / b.fly;
+        if (p < 0 || b.state === 'splat') continue;
+        const q = Math.min(p, 1.12);
+        // a ring closes in on the pan: swing when it gets there
+        if (!b.state) { g.beginPath(); g.arc(tx, PAN[1], 40 + Math.max(0, 1 - p) * 75, 0, Math.PI * 2); g.strokeStyle = Math.abs(b.at - t) < 95 ? '#fff' : '#ffd84f'; g.lineWidth = 6; g.stroke(); }
+        sproutPic(g, W / 2 + 14 + (tx - W / 2 - 14) * q, 105 + (PAN[1] - 105) * q - Math.sin(Math.min(1, q) * Math.PI) * b.high, 12 + 11 * q, p * 7);
+      }
+      if (t - late < 420) text(g, 'too soon!', tx, PAN[1] - 78, 24, '#ffb3ab', { outline: INK });
+      balls.forEach((b, i) => { circle(g, W / 2 - 75 + i * 30, 26, 11, 'rgba(255,255,255,.2)'); if (b.state === 'hit' || b.state === 'splat') mark(g, b.state === 'hit', W / 2 - 75 + i * 30, 26, 11); });
+    },
+  };
+}
+
+function hockey(env, r) {
+  const need = 4;
+  const START = [W / 2, 424];
+  const GOAL = 128; // the goal line
+  const POST = 100; // half of the goal
+  const HALF = env.twist ? 44 : 38; // half of the goalie
+  const FLIGHT = 400;
+  const a = r() * 6;
+  const goalie = (t) => W / 2 + Math.sin(a + (t / (env.twist ? 360 : 560)) * env.speed) * 52;
+  const shots = [];
+  let puck = null;
+  let from = null;
+  let tip = null;
+  let goals = 0;
+  let misses = 0;
+  const quality = () => clamp(goals / need - misses * 0.05);
+  const shoot = (x) => {
+    if (puck || goals === need) return;
+    puck = { x: clamp(x, -40, W + 40), at: env.time() };
+    env.sfx('swish');
+  };
+  const swipe = (min) => {
+    if (!from || !tip) return;
+    const dx = tip[0] - from[0];
+    const dy = from[1] - tip[1];
+    if (dy < 20 || Math.hypot(dx, dy) < min) return;
+    from = null;
+    shoot(START[0] + (dx / dy) * (START[1] - GOAL));
+  };
+  const settle = (t) => {
+    if (!puck || t < puck.at + FLIGHT) return;
+    const at = puck.at + FLIGHT;
+    const gx = goalie(at);
+    const result = Math.abs(puck.x - W / 2) > POST - 8 ? 'wide' : Math.abs(puck.x - gx) < HALF ? 'saved' : 'goal';
+    shots.push({ x: puck.x, at, result });
+    puck = null;
+    if (result === 'goal') { goals++; env.good(); } else { misses++; env.oops(); }
+    env.progress(quality());
+    if (goals === need) env.finish();
+  };
+  const biscuit = (g, x, y, s, turn) => {
+    g.save();
+    g.translate(x, y);
+    g.scale(1, 0.72);
+    circle(g, 0, 5, s, '#7a4a26');
+    circle(g, 0, 0, s, '#c4803f');
+    g.rotate(turn);
+    ornament(g, 'snow', 0, 0, s * 0.62);
+    g.restore();
+  };
+  return {
+    quality,
+    down: (x, y) => { from = tip = [x, y]; },
+    move(x, y) { if (from) { tip = [x, y]; swipe(95); } }, // a long swipe shoots at once, a short one when the finger lifts
+    up() { swipe(28); from = null; },
+    key: (d) => { if (d === 'left' || d === 'right') shoot(W / 2 + (d === 'left' ? -78 : 78)); else if (d !== 'down') shoot(W / 2); },
+    update: settle,
+    draw(g, t) {
+      g.fillStyle = '#d6ebf9';
+      g.fillRect(0, 0, W, H);
+      g.fillStyle = '#2b3a72';
+      g.fillRect(0, 0, W, 78);
+      for (let i = 0; i < 11; i++) { // a cheering crowd in pointy hats
+        const y = 56 - Math.abs(Math.sin(t / 170 + i)) * 10;
+        circle(g, 12 + i * 34, y, 13, '#f7cda8');
+        poly(g, [[-2 + i * 34, y - 5], [26 + i * 34, y - 5], [16 + i * 34, y - 30]], COLORS[i % 6]);
+      }
+      box(g, -10, 68, W + 20, 20, 0, '#fff');
+      box(g, -10, 84, W + 20, 6, 0, '#e4504a');
+      for (let i = 0; i < 6; i++) line(g, [[20 + i * 60, 210 + (i * 71) % 240], [62 + i * 56, 196 + (i * 71) % 240]], 'rgba(255,255,255,.75)', 3);
+      line(g, [[0, 300], [W, 300]], '#e4504a', 6);
+      g.beginPath();
+      g.ellipse(W / 2, GOAL + 14, 118, 42, 0, 0, Math.PI);
+      g.fillStyle = 'rgba(74,147,224,.35)';
+      g.fill();
+      // the goal
+      g.fillStyle = 'rgba(255,255,255,.55)';
+      g.fillRect(W / 2 - POST, 58, POST * 2, GOAL - 44);
+      for (let i = 1; i < 12; i++) line(g, [[W / 2 - POST + i * 16.7, 60], [W / 2 - POST + i * 16.7, GOAL + 12]], 'rgba(90,110,150,.35)', 1.5);
+      for (let i = 1; i < 5; i++) line(g, [[W / 2 - POST, 58 + i * 17], [W / 2 + POST, 58 + i * 17]], 'rgba(90,110,150,.35)', 1.5);
+      line(g, [[W / 2 - POST, GOAL + 14], [W / 2 - POST, 56], [W / 2 + POST, 56], [W / 2 + POST, GOAL + 14]], '#d8433d', 9);
+      const last = shots[shots.length - 1];
+      const age = last ? t - last.at : 9999;
+      if (last?.result === 'goal' && age < 500) biscuit(g, last.x, GOAL - 26, 14, 0);
+      // the snowman goalie
+      const x = goalie(t);
+      const w = HALF / 38;
+      const cross = last && last.result === 'goal' && age < 500;
+      line(g, [[x - 22, GOAL - 18], [x - HALF, GOAL - 26]], '#8a5a3c', 6);
+      line(g, [[x + 22, GOAL - 18], [x + HALF, GOAL - 26]], '#8a5a3c', 6);
+      circle(g, x, GOAL - 6, 30 * w, '#aebfdc');
+      circle(g, x, GOAL - 8, 28 * w, '#fff');
+      circle(g, x, GOAL - 46 * w, 20, '#aebfdc');
+      circle(g, x, GOAL - 47 * w, 18.5, '#fff');
+      box(g, x - 17, GOAL - 66 * w - 6, 34, 13, 6, '#4a93e0');
+      circle(g, x - 7, GOAL - 50 * w, 3, INK);
+      circle(g, x + 7, GOAL - 50 * w, 3, INK);
+      if (cross) { line(g, [[x - 12, GOAL - 58 * w], [x - 3, GOAL - 54 * w]], INK, 3); line(g, [[x + 12, GOAL - 58 * w], [x + 3, GOAL - 54 * w]], INK, 3); }
+      poly(g, [[x - 3, GOAL - 47 * w], [x + 4, GOAL - 41 * w], [x + 17, GOAL - 38 * w]], '#f0953c');
+      box(g, x - HALF, GOAL - 4, HALF - 5, 24, 6, '#a8683a');
+      box(g, x + 5, GOAL - 4, HALF - 5, 24, 6, '#a8683a');
+      if (last?.result !== 'goal' && age < 420) biscuit(g, last.x + (last.x - W / 2) * age * 0.004, GOAL + (last.result === 'saved' ? age * 0.35 : -age * 0.12), 18, age / 60);
+      if (last && age < 650) text(g, last.result === 'goal' ? 'GOAL!' : last.result === 'saved' ? 'Saved!' : 'Wide!', W / 2, 228, last.result === 'goal' ? 58 : 38, last.result === 'goal' ? '#ffd84f' : '#fff', { outline: INK });
+      elf(g, 92, 436, 0.85, { color: env.color, mood: 'happy', t: 0 });
+      const p = puck ? clamp((t - puck.at) / FLIGHT) : 0;
+      line(g, [[134, 418], [150 + (puck && p < 0.35 ? 24 : 0), 462], [176 + (puck && p < 0.35 ? 26 : 0), 462]], '#8a5a3c', 9);
+      if (puck) biscuit(g, START[0] + (puck.x - START[0]) * p, START[1] + (GOAL - START[1]) * p, 28 - 11 * p, t / 60);
+      else if (goals < need) {
+        biscuit(g, ...START, 28, 0);
+        if (!shots.length && !from) { // until the first shot
+          const s = (t % 900) / 900;
+          line(g, [[START[0], 380], [START[0], 330]], '#f0953c', 6);
+          line(g, [[START[0] - 12, 344], [START[0], 330], [START[0] + 12, 344]], '#f0953c', 6);
+          finger(g, START[0] + 4, START[1] - s * 90, true);
+        }
+      }
+      for (let i = 0; i < need; i++) { circle(g, W / 2 - 45 + i * 30, 494, 11, 'rgba(27,33,69,.18)'); if (i < goals) mark(g, true, W / 2 - 45 + i * 30, 494, 11); }
+    },
+  };
+}
+
+function candy(env) {
+  const n = env.twist ? 34 : 26;
+  let eaten = 0;
+  let last = -9999;
+  let crumbs = [];
+  const bite = () => {
+    const t = env.time();
+    if (t - last < 60 || eaten === n) return; // nobody chews faster than this
+    last = t;
+    eaten++;
+    crumbs = [...crumbs.slice(-20), ...[-1, 0, 1].map((k) => ({ at: t, vx: k * 0.11 + Math.sin(eaten * 5) * 0.06, red: (eaten + k) % 2 }))];
+    if (eaten % 4 === 0) env.good(); else env.sfx('swish');
+    env.progress(eaten / n);
+    if (eaten === n) env.finish();
+  };
+  return {
+    quality: () => eaten / n,
+    down: bite,
+    key: bite,
+    draw(g, t) {
+      room(g, '#7a3158', '#5a2542');
+      const q = eaten / n;
+      const chew = clamp(1 - (t - last) / 130);
+      const y = 208;
+      const fat = 1 + q * 0.62; // the cheeks fill up
+      poly(g, [[78, 148], [96, 62], [142, 88], [168, 22], [214, 62], [262, 34], [282, 148]], env.color);
+      circle(g, 264, 30, 17, '#f5c84c');
+      circle(g, W / 2 - 104 - q * 20, y - 8, 21, '#eeb98f');
+      circle(g, W / 2 + 104 + q * 20, y - 8, 21, '#eeb98f');
+      circle(g, W / 2, y, 106, '#f7cda8');
+      for (const d of [-1, 1]) {
+        circle(g, W / 2 + d * (58 + q * 22), y + 42 + chew * 4, 50 * fat, '#f7cda8');
+        circle(g, W / 2 + d * (76 + q * 34), y + 44 + chew * 4, 19 * fat, `rgba(238,120,110,${0.35 + q * 0.4})`);
+      }
+      line(g, [[84, 146], [116, 134], [148, 144], [180, 132], [212, 144], [244, 134], [276, 146]], CREAM, 25);
+      const wide = 21 + q * 8; // the eyes grow with the sugar
+      for (const d of [-1, 1]) {
+        circle(g, W / 2 + d * 38, y - 14, wide, '#fff');
+        const shake = q > 0.5 ? Math.sin(t / 22 + d) * 4 * q : 0;
+        circle(g, W / 2 + d * 38 + shake, y - 10, q > 0.7 ? 6 : 10, INK);
+        circle(g, W / 2 + d * 38 + shake + 3, y - 13, 3, '#fff');
+      }
+      circle(g, W / 2, y + 18, 11, '#ee9d80');
+      const my = y + 66;
+      box(g, W / 2 - 34, my - 11 - chew * 9, 68, 26 + chew * 20, 14, '#5c1f35');
+      // one cane with a crook at the bottom end, pushed up into the mouth bite by bite
+      const full = env.twist ? 236 : 196;
+      const len = full * (1 - q);
+      if (eaten < n) {
+        const top = my + 4;
+        const end = top + len;
+        const x = W / 2;
+        const path = [[x, top], [x, end - 20], ...Array.from({ length: 9 }, (_, i) => { const a = Math.PI - (i / 8) * Math.PI; return [x + 25 + Math.cos(a) * 25, end - 20 + Math.sin(a) * 25]; })];
+        const points = path.filter(([, py]) => py >= top);
+        if (points.length > 1) {
+          line(g, points, '#fff', 30);
+          line(g, points, '#fbf3ee', 24);
+          const walk = dots(points, 4);
+          for (let i = 5; i < walk.length - 3; i += 8) {
+            const [ax, ay] = walk[i - 2];
+            const [bx, by] = walk[i + 2];
+            const a = Math.atan2(by - ay, bx - ax);
+            const [cx, cy] = walk[i];
+            line(g, [[cx + Math.cos(a + 1) * 12, cy + Math.sin(a + 1) * 12], [cx - Math.cos(a + 1) * 12, cy - Math.sin(a + 1) * 12]], '#e4504a', 9);
+          }
+        }
+      }
+      box(g, W / 2 - 13, my - 13 - chew * 9, 26, 17, 4, '#fff'); // one proud tooth
+      for (const c of crumbs) {
+        const age = t - c.at;
+        if (age < 600) circle(g, W / 2 + c.vx * age, my + 6 - age * 0.12 + age * age * 0.0006, 5, c.red ? '#e4504a' : '#fff');
+      }
+      if (!eaten) finger(g, 292, 420 + Math.abs(Math.sin(t / 110)) * 18, Math.sin(t / 55) > 0);
+      else if (t - last < 110) text(g, ['CRUNCH', 'NOM', 'CHOMP'][eaten % 3], eaten % 2 ? 76 : 284, 372, 30, '#ffd84f', { outline: INK });
+    },
+  };
+}
+
+const LANES = [78, W / 2, W - 78];
+function vehicle(g, kind, x, y, t) {
+  if (kind === 'moose') {
+    g.beginPath();
+    g.ellipse(x, y, 24, 38, 0, 0, Math.PI * 2);
+    g.fillStyle = '#7d4e2f';
+    g.fill();
+    for (const d of [-1, 1]) {
+      line(g, [[x + d * 10, y + 26], [x + d * 28, y + 24], [x + d * 40, y + 10]], '#e8cfa4', 10);
+      line(g, [[x + d * 28, y + 24], [x + d * 38, y + 36]], '#e8cfa4', 7);
+    }
+    g.beginPath();
+    g.ellipse(x, y + 38, 15, 21, 0, 0, Math.PI * 2);
+    g.fillStyle = '#936240';
+    g.fill();
+    for (const d of [-1, 1]) { circle(g, x + d * 8, y + 32, 5, '#fff'); circle(g, x + d * 8, y + 33, 2.5, INK); circle(g, x + d * 5, y + 51, 2.5, INK); }
+    line(g, [[x - 14, y - 10], [x + 14, y - 10]], '#e4504a', 9);
+    return;
+  }
+  const tractor = kind === 'tractor';
+  for (const d of [-1, 1]) for (const k of [-26, 26]) box(g, x + d * 29 - 7, y + k - (tractor && k < 0 ? 18 : 12), 14, tractor && k < 0 ? 36 : 24, 5, '#15131c');
+  if (tractor) {
+    box(g, x - 16, y - 2, 32, 48, 7, '#f0953c');
+    box(g, x - 26, y - 42, 52, 46, 9, '#e07b22');
+    box(g, x - 19, y - 34, 38, 28, 6, '#bfe2f5');
+    circle(g, x, y - 20, 9 + Math.sin(t / 60) * 3, '#ffd84f'); // warning light
+    box(g, x - 36, y + 44, 72, 13, 4, '#8f98ad');
+    return;
+  }
+  box(g, x - 27, y - 45, 54, 92, 15, '#4a93e0');
+  box(g, x - 21, y + 12, 42, 18, 6, '#bfe2f5');
+  circle(g, x - 17, y + 42, 6, '#fff2b0');
+  circle(g, x + 17, y + 42, 6, '#fff2b0');
+  // the tree on the roof, much too big for the car
+  for (let i = 0; i < 3; i++) poly(g, [[x, y + 36 - i * 28], [x + 24 + i * 5, y - 4 - i * 26], [x - 24 - i * 5, y - 4 - i * 26]], ['#37a878', '#2c8a5e', '#26794f'][i]);
+  line(g, [[x - 27, y - 14], [x + 27, y - 14]], '#ffd84f', 4);
+}
+function traffic(env, r) {
+  const n = 7;
+  const Y = 404;
+  const view = 1750 / env.speed; // how long before a crash the traffic can be seen
+  const first = 1500;
+  const gap = (env.duration - 450 - first) / (n - 1);
+  let free = 1; // the sleigh starts in the middle, so the first gap is somewhere else
+  const waves = Array.from({ length: n }, (_, i) => {
+    free = [0, 1, 2].filter((k) => k !== free)[Math.floor(r() * 2)];
+    return { at: first + i * gap, free, kinds: [0, 1, 2].map(() => ['car', 'tractor', 'moose'][Math.floor(r() * 3)]), state: null, x: 0 };
+  });
+  let lane = 1;
+  let x = LANES[1];
+  let v = 0;
+  let at = 0;
+  let touched = false;
+  let held = false;
+  let cleared = 0;
+  // On ice the sleigh reacts slower and slides past the lane before it settles.
+  const [pull, grip] = env.twist ? [0.00026, 0.011] : [0.0009, 0.05];
+  const steer = (px) => {
+    touched = true;
+    const to = clamp(Math.floor(px / (W / 3)), 0, 2);
+    if (to !== lane) { lane = to; env.sfx('swish'); }
+  };
+  const quality = () => (touched ? cleared / n : 0);
+  return {
+    quality,
+    down: (px) => { held = true; steer(px); },
+    move: (px) => { if (held) steer(px); },
+    up: () => { held = false; },
+    key: (d) => { if (d === 'left' || d === 'right') steer(LANES[clamp(lane + (d === 'left' ? -1 : 1), 0, 2)]); },
+    update(t) {
+      for (; at + 5 <= t; at += 5) {
+        v += ((LANES[lane] - x) * pull - v * grip) * 5;
+        x = clamp(x + v * 5, 34, W - 34);
+        for (const k of waves) {
+          if (k.state || at < k.at) continue;
+          const hit = [0, 1, 2].find((l) => l !== k.free && Math.abs(LANES[l] - x) < 50);
+          k.state = hit === undefined ? 'ok' : 'crash';
+          k.x = x;
+          if (hit === undefined) { cleared++; if (touched) env.good(); } else env.oops();
+        }
+      }
+      env.progress(quality());
+      if (waves.every((k) => k.state) && t > waves[n - 1].at + 220) env.finish();
+    },
+    draw(g, t) {
+      const speed = (Y + 70) / view;
+      g.fillStyle = '#e8effc';
+      g.fillRect(0, 0, W, H);
+      g.fillStyle = env.twist ? '#9fc3dd' : '#5a6078';
+      g.fillRect(24, 0, W - 48, H);
+      if (env.twist) for (let i = 0; i < 9; i++) { const y = ((i * 97 + t * speed) % (H + 60)) - 30; line(g, [[50 + (i * 83) % 250, y], [82 + (i * 83) % 250, y - 26]], 'rgba(255,255,255,.7)', 4); }
+      for (let i = 0; i < 7; i++) {
+        const y = ((i * 90 + t * speed) % 630) - 60;
+        for (const k of [1, 2]) box(g, 24 + ((W - 48) / 3) * k - 3, y, 6, 42, 3, 'rgba(255,255,255,.6)');
+        poly(g, [[i % 2 ? 6 : W - 6, y - 4], [i % 2 ? 24 : W + 12, y + 36], [i % 2 ? -12 : W - 24, y + 36]], '#2c8a5e');
+      }
+      for (const k of waves) {
+        const y = Y - (k.at - t) * speed;
+        if (y < -80 || y > H + 80) continue;
+        k.kinds.forEach((kind, l) => { if (l !== k.free) vehicle(g, kind, LANES[l], y, t); });
+      }
+      const crash = waves.findLast((k) => k.state === 'crash' && t - k.at < 420);
+      const age = crash ? t - crash.at : 0;
+      g.save();
+      g.translate(x, Y);
+      g.rotate(crash ? (age / 420) * Math.PI * 2 : clamp(v * 0.7, -0.6, 0.6));
+      box(g, -27, -48, 7, 100, 4, '#f0b434');
+      box(g, 20, -48, 7, 100, 4, '#f0b434');
+      box(g, -21, -34, 42, 82, 13, '#e4504a');
+      gift(g, -8, 32, 22, COLORS[2]);
+      gift(g, 11, 28, 18, COLORS[1]);
+      elf(g, 0, 2, 0.52, { color: env.color, mood: crash ? 'sad' : 'happy', t: 0 });
+      g.restore();
+      if (crash) text(g, 'HONK!', x, Y - 86 - age / 14, 38, '#ffd84f', { outline: INK });
+      waves.forEach((k, i) => { circle(g, W / 2 - 90 + i * 30, 26, 11, 'rgba(27,33,69,.4)'); if (k.state) mark(g, k.state === 'ok', W / 2 - 90 + i * 30, 26, 11); });
+    },
+  };
+}
+
+const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic };
 export const makeGame = (id, env) => MAKERS[id](env, seeded(env.seed));

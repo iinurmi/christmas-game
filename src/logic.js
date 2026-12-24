@@ -28,6 +28,12 @@ export const GAMES = {
   deer: { ms: 8000, minMs: 3000, timed: false },
   snowball: { ms: 9000, minMs: 1500, timed: true },
   draw: { ms: 10500, minMs: 1500, timed: false },
+  brush: { ms: 8500, minMs: 500, timed: true },
+  ham: { ms: 8500, minMs: 2500, timed: false },
+  sprout: { ms: 8500, minMs: 3000, timed: false },
+  hockey: { ms: 9000, minMs: 1300, timed: true },
+  candy: { ms: 7000, minMs: 1300, timed: true },
+  traffic: { ms: 8500, minMs: 3000, timed: false },
 };
 
 export function cleanName(input) {

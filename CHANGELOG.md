@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **6 new challenges** (20 in total): Goat Dentist, Ham Guard, Sprout Tennis, Gingerbread Hockey, Candy Cruncher and Christmas Traffic.
+- **⚠️ Deploy:** the normal update command. Players with the page open should reload it.
 
 ## 0.2.2 (2026-12-24)
 - Nice List uses new names: each round picks 10 of 14 at random.
