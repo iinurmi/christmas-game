@@ -1,5 +1,5 @@
 // Screens, the live connection and the minigame runner.
-import { COLORS, CREAM, H, INK, W, box, elf, fitText, poly, star, text } from './art.js';
+import { CHARACTERS, COLORS, CREAM, H, INK, W, box, elf, fitText, poly, setMyCharacter, star, text } from './art.js';
 import { isSoundOn, setMusic, setSound, setTempo, sfx, unlock } from './audio.js';
 import { INFO, cardText, drawGuide, makeGame } from './games.js';
 
@@ -112,6 +112,7 @@ function receive(msg) {
   offset = Math.min(offset, Date.now() - msg.now);
   const before = state;
   state = msg;
+  setMyCharacter(msg.players.find((p) => p.id === msg.you)?.character ?? null);
   applyMusic();
   render(before);
 }
@@ -188,7 +189,7 @@ function startScreen() {
   };
   const join = h('button', { type: 'button', class: linked ? 'main' : '', onclick: () => go('join') }, 'Join');
   show('',
-    elfCanvas(150, { color: COLORS[0] }, 'hero'),
+    elfCanvas(150, { color: COLORS[0], character: Math.floor(Math.random() * CHARACTERS.length) }, 'hero'),
     h('h1', {}, 'Tonttu Rush'),
     h('p', { class: 'lead' }, 'Ten frantic Christmas jobs. One best elf.'),
     old && !seat ? h('div', { class: 'stack' }, h('button', { type: 'button', class: 'main', onclick: () => takeSeat(old, old.name) }, `Back to room ${old.code}`)) : null,
@@ -199,6 +200,7 @@ function startScreen() {
   code.addEventListener('keydown', (e) => { if (e.key === 'Enter') go('join'); });
 }
 
+const looks = (p) => ({ color: COLORS[p.color], character: p.character });
 const label = (p) => [
   p.id === state.you ? 'you' : null, p.id === state.host ? 'host' : null, p.connected ? null : 'away',
 ].filter(Boolean).join(', ');
@@ -230,7 +232,8 @@ function lobby() {
     h('p', { class: 'lead' }, 'Room code'),
     h('div', { class: 'code' }, state.code),
     h('ul', { class: 'elves' }, state.players.map((p, i) => h('li', { class: p.connected ? '' : 'away' },
-      elfCanvas(92, { color: COLORS[p.color], shift: i * 90 }), p.name, h('small', {}, label(p))))),
+      elfCanvas(92, { ...looks(p), shift: i * 90 }), p.name,
+      h('small', { class: 'character' }, CHARACTERS[p.character]), h('small', {}, label(p))))),
     h('div', { class: 'stack' },
       h('button', { type: 'button', onclick: share }, 'Invite friends'),
       isHost() ? h('button', { type: 'button', class: 'main', onclick: startGame }, n === 1 ? 'Play solo' : `Start with ${n} players`)
@@ -240,7 +243,7 @@ function lobby() {
 
 const ranked = () => [...state.players].filter((p) => !p.waiting).sort((a, b) => b.score - a.score || b.wins - a.wins);
 const scoreRow = (p, small, extra) => h('li', { class: p.id === state.you ? 'me' : '' },
-  elfCanvas(52, { color: COLORS[p.color], mood: extra.mood }), h('span', { class: 'name' }, p.name, small ? h('small', {}, small) : null),
+  elfCanvas(52, { ...looks(p), mood: extra.mood }), h('span', { class: 'name' }, p.name, small ? h('small', {}, small) : null),
   h('span', { class: 'plus' }, extra.plus || ''), h('span', { class: 'total' }, String(p.score)));
 
 function scores() {
@@ -261,7 +264,7 @@ function finalScreen() {
     localStorage.setItem('tr-best', String(best));
   }
   show('',
-    elfCanvas(150, { color: COLORS[winner.color], prop: 'stars' }, 'hero'),
+    elfCanvas(150, { ...looks(winner), prop: 'stars' }, 'hero'),
     h('h2', {}, list.length === 1 ? `${winner.score} points` : `${winner.name} wins!`),
     best !== null ? h('p', { class: 'lead' }, best > winner.score ? `Your best is ${best}` : 'Your best so far!') : null,
     h('ol', { class: 'scores' }, list.map((p) => scoreRow(p, state.awards[p.id], { mood: 'happy' }))),
@@ -283,7 +286,7 @@ function render(before) {
   }
   round = null;
   if (me.waiting) {
-    return show('', elfCanvas(150, { color: COLORS[me.color] }, 'hero'), h('h2', {}, 'A game is running'),
+    return show('', elfCanvas(150, looks(me), 'hero'), h('h2', {}, 'A game is running'),
       h('p', { class: 'lead' }, `You're in for the next one. They're on round ${state.round.index + 1} of ${state.round.total}.`), leaveButton());
   }
   if (state.phase === 'lobby') lobby();

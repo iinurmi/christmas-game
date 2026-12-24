@@ -80,8 +80,153 @@ export function room(g, wall = '#8d3b4a', floor = '#5e2a3a') {
   g.fillRect(0, 440, W, H - 440);
 }
 
-/** The tonttu: a bean-shaped elf with a crooked zigzag cap, one tooth and enormous mittens. */
-export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null, t = 0 } = {}) {
+/** Everyone gets one of these at random. The server picks the number, so keep CHARACTER_COUNT in src/rooms.js the same. */
+export const CHARACTERS = [
+  'Captain Moustache', 'Porridge Head', 'Budget Reindeer', 'Sock Wizard', 'Turbo Granny',
+  'Secret Spruce', 'Beardzilla', 'Almost Snowman', 'Sauna Boss', 'Night Shift',
+];
+let myCharacter = null;
+/** Elves drawn without a character (all of them in the minigames) look like this player's. */
+export function setMyCharacter(c) { myCharacter = c; }
+
+function zigzagCap(g, color) {
+  poly(g, [[-31, -22], [-24, -52], [-6, -46], [-12, -76], [8, -66], [22, -92], [24, -52], [31, -22]], color);
+  line(g, [[-30, -24], [-15, -28], [0, -24], [15, -28], [30, -24]], CREAM, 8);
+  circle(g, 22, -94, 8, '#f5c84c');
+}
+/** What each character wears on the head. Stay below y = -102, or it gets cut off on the score list. */
+const HATS = {
+  1(g, color) { // a porridge pot, upside down and not empty
+    line(g, [[-34, -52], [-46, -46], [-34, -40]], '#4c5570', 6);
+    line(g, [[34, -52], [46, -46], [34, -40]], '#4c5570', 6);
+    box(g, -34, -76, 68, 48, 9, '#7d89a8');
+    box(g, -27, -70, 9, 32, 4, '#a9b4cd');
+    box(g, -14, -84, 28, 9, 4, '#4c5570');
+    box(g, -34, -48, 68, 7, 0, color);
+    box(g, -36, -34, 72, 12, 6, CREAM);
+    for (const [x, len] of [[-29, 22], [-17, 7], [18, 9], [30, 28]]) line(g, [[x, -28], [x, -28 + len]], CREAM, 10);
+  },
+  2(g, color) { // twigs held on with string
+    for (const d of [-1, 1]) {
+      line(g, [[d * 13, -36], [d * 24, -66], [d * 19, -92]], '#8a5a34', 7);
+      line(g, [[d * 22, -62], [d * 44, -80]], '#8a5a34', 6);
+      line(g, [[d * 35, -73], [d * 35, -88]], '#8a5a34', 5);
+    }
+    box(g, -31, -46, 62, 26, 13, color);
+    line(g, [[-29, -28], [29, -28]], '#ffe08a', 4);
+    line(g, [[17, -28], [10, -40], [24, -40], [17, -28], [12, -17]], '#ffe08a', 3);
+  },
+  3(g, color) { // a well-used wool sock
+    line(g, [[0, -34], [0, -72], [28, -82]], CREAM, 36);
+    line(g, [[-15, -62], [15, -62]], color, 9);
+    line(g, [[-15, -44], [15, -44]], color, 9);
+    circle(g, 38, -84, 10, color);
+    circle(g, 15, -77, 7, INK); // the hole
+    circle(g, 15, -77, 4, '#f7cda8');
+    box(g, -33, -36, 66, 15, 7, color);
+  },
+  4(g, color) { // a grey bun with knitting needles
+    line(g, [[-30, -96], [22, -52]], '#ffd84f', 4);
+    line(g, [[30, -96], [-22, -52]], '#ffd84f', 4);
+    circle(g, -30, -96, 5, color);
+    circle(g, 30, -96, 5, color);
+    circle(g, 0, -70, 19, '#d9dbe8');
+    line(g, [[-9, -72], [0, -79], [9, -71], [1, -64]], '#a9adc4', 3);
+    for (const [x, y] of [[-26, -26], [-19, -40], [0, -45], [19, -40], [26, -26]]) circle(g, x, y, 13, '#d9dbe8');
+  },
+  5(g, color) { // nobody will notice the tree
+    poly(g, [[-46, -22], [46, -22], [0, -62]], '#1f7a4d');
+    poly(g, [[-36, -44], [36, -44], [0, -78]], '#279460');
+    poly(g, [[-25, -64], [25, -64], [0, -93]], '#33ad73');
+    for (const [x, y, c] of [[-28, -29, '#ffd84f'], [4, -31, color], [28, -28, '#ee86b0'], [-12, -51, color], [15, -52, '#ffd84f'], [2, -71, '#ee86b0']]) circle(g, x, y, 5, c);
+    star(g, 0, -92, 10, '#ffd84f');
+  },
+  7(g, color) { // a bucket and a snowy head
+    circle(g, 0, -28, 29, '#fff');
+    poly(g, [[-20, -92], [20, -92], [29, -44], [-29, -44]], '#6f7c9c');
+    poly(g, [[-22, -78], [22, -78], [24, -66], [-24, -66]], color);
+    line(g, [[-31, -43], [31, -43]], '#4c5570', 7);
+  },
+  8(g, color, t) { // a towel turban and steam
+    for (let i = 0; i < 3; i++) {
+      const y = -72 - ((t / 40 + i * 10) % 26);
+      circle(g, -24 + i * 24 + Math.sin(t / 300 + i) * 4, y, 6, 'rgba(255,255,255,.45)');
+    }
+    circle(g, 0, -48, 30, CREAM);
+    circle(g, 8, -68, 15, CREAM);
+    line(g, [[-26, -44], [-6, -58], [18, -66]], color, 6);
+    line(g, [[-22, -32], [6, -44], [27, -52]], color, 6);
+    box(g, -34, -36, 68, 14, 7, CREAM);
+  },
+  9(g, color) { // bed hair and a sleep mask
+    poly(g, [[-31, -18], [-42, -48], [-26, -46], [-28, -74], [-10, -56], [-2, -84], [8, -56], [26, -78], [24, -48], [42, -54], [31, -18]], '#7a4a2e');
+    box(g, -32, -44, 64, 20, 9, color);
+    line(g, [[-20, -36], [-14, -31], [-8, -36]], INK, 3); // the mask is asleep, at least
+    line(g, [[8, -36], [14, -31], [20, -36]], INK, 3);
+  },
+};
+/** Drawn on top of the face. `hand` is the height of the mittens. */
+const EXTRAS = {
+  0(g) {
+    const wax = '#5a3320';
+    for (const d of [-1, 1]) {
+      line(g, [[0, 1], [d * 14, 5], [d * 28, 2]], wax, 9);
+      line(g, [[d * 28, 2], [d * 37, -5], [d * 35, -14], [d * 28, -12]], wax, 5);
+    }
+  },
+  1(g) { circle(g, 15, 5, 3.5, CREAM); },
+  2(g) { circle(g, 0, -2, 8, '#f0413b'); circle(g, -3, -5, 2.4, '#ffc9c2'); },
+  3(g) { // a wizard's eyebrows
+    line(g, [[-20, -21], [-5, -15]], '#fff', 6);
+    line(g, [[20, -21], [5, -15]], '#fff', 6);
+  },
+  4(g) { // racing glasses
+    for (const x of [-12, 12]) {
+      circle(g, x, -8, 11, 'rgba(160,220,255,.4)');
+      g.strokeStyle = '#a02f6c';
+      g.lineWidth = 4;
+      g.stroke();
+    }
+    line(g, [[-2, -9], [2, -9]], '#a02f6c', 4);
+  },
+  5(g) { // dark glasses: very secret
+    line(g, [[-22, -12], [22, -12]], INK, 4);
+    box(g, -20, -13, 17, 11, 4, INK);
+    box(g, 3, -13, 17, 11, 4, INK);
+    line(g, [[-16, -10], [-12, -10]], '#8fa0d8', 2);
+    line(g, [[7, -10], [11, -10]], '#8fa0d8', 2);
+  },
+  6(g, hand, t) { // the beard has a life (and an ornament) of its own
+    const sway = Math.sin(t / 300) * 3;
+    poly(g, [[-25, -6], [-13, 2], [0, -1], [13, 2], [25, -6], [31, 18], [21, 30], [16 + sway, 46], [5, 39], [sway, 54], [-8, 40], [-18 + sway, 46], [-22, 30], [-31, 18]], '#d9793a');
+    line(g, [[-14, 16], [-11 + sway / 2, 33]], '#b45c26', 3);
+    line(g, [[3, 18], [2 + sway / 2, 40]], '#b45c26', 3);
+    box(g, -8, 5, 16, 5, 2.5, INK);
+    circle(g, 16, 22, 6, '#ffd84f');
+    circle(g, 14, 20, 2, '#fff');
+  },
+  7(g) { // the carrot
+    poly(g, [[-3, -7], [-3, 3], [38, 3]], '#f08a2e');
+    line(g, [[8, -3], [8, 1]], '#c2641a', 2);
+    for (const y of [20, 32]) circle(g, 0, y, 3.5, INK);
+  },
+  8(g, hand) { // red cheeks and a birch whisk
+    circle(g, -15, 2, 5, 'rgba(232,72,60,.6)');
+    circle(g, 15, 2, 5, 'rgba(232,72,60,.6)');
+    line(g, [[48, hand + 4], [54, hand - 16]], '#8a5a34', 5);
+    for (const [x, y] of [[46, -20], [62, -18], [50, -30], [64, -30], [56, -38]]) circle(g, x, hand + y, 8, y % 4 ? '#3f9a4c' : '#57b463');
+  },
+  9(g, hand) { // eye bags and coffee
+    line(g, [[-14, 0], [-7, 0]], '#b07a8c', 3);
+    line(g, [[7, 0], [14, 0]], '#b07a8c', 3);
+    line(g, [[60, hand - 12], [68, hand - 9], [60, hand - 2]], '#fff', 4);
+    box(g, 38, hand - 20, 23, 25, 4, '#fff');
+    box(g, 40, hand - 19, 19, 6, 3, '#5a3320');
+  },
+};
+
+/** The tonttu: a bean-shaped elf with one tooth and enormous mittens, dressed as one of the CHARACTERS. */
+export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null, t = 0, character = myCharacter } = {}) {
   g.save();
   g.translate(x, y);
   g.scale(s, s);
@@ -102,10 +247,7 @@ export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null
   // bean body with a face window
   box(g, -31, -34, 62, 78, 30, color);
   box(g, -22, -24, 44, 36, 18, prop === 'soot' ? '#6d6670' : '#f7cda8');
-  // zigzag cap
-  poly(g, [[-31, -22], [-24, -52], [-6, -46], [-12, -76], [8, -66], [22, -92], [24, -52], [31, -22]], color);
-  line(g, [[-30, -24], [-15, -28], [0, -24], [15, -28], [30, -24]], CREAM, 8);
-  circle(g, 22, -94, 8, '#f5c84c');
+  (HATS[character] || zigzagCap)(g, color, t);
   // face
   if (mood === 'happy') {
     line(g, [[-14, -6], [-10, -11], [-6, -6]], INK, 3);
@@ -123,6 +265,7 @@ export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null
     circle(g, 10 - Math.sin(t / 90) * 2, -8, 2.3, INK);
     line(g, [[-8, 5], [-3, 2], [3, 6], [8, 3]], INK, 3);
   }
+  EXTRAS[character]?.(g, up, t);
   // what went wrong
   if (prop === 'snow') {
     g.beginPath();

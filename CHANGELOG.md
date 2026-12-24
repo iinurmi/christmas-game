@@ -2,6 +2,7 @@
 
 ## Unreleased
 - **6 new challenges** (20 in total): Goat Dentist, Ham Guard, Sprout Tennis, Gingerbread Hockey, Candy Cruncher and Christmas Traffic.
+- **Random characters:** everyone in a room gets a different one of 10, such as Porridge Head, Turbo Granny or Sauna Boss. You play as it in the minigames that show your elf.
 - **⚠️ Deploy:** the normal update command. Players with the page open should reload it.
 
 ## 0.2.2 (2026-12-24)

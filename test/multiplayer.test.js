@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { CHARACTERS } from '../public/art.js';
+import { CHARACTER_COUNT } from '../src/rooms.js';
 import { FAST, sleep, startApp } from './helpers.js';
 
 test('three players play a whole game and get a winner', async () => {
@@ -100,5 +102,19 @@ test('each player is told about a changed version only after playing the other o
     }
   }
   assert.ok(told > 0);
+  await s.stop();
+});
+
+test('everyone in a room gets a different character and keeps it', async () => {
+  assert.equal(CHARACTERS.length, CHARACTER_COUNT);
+  const s = await startApp({ rooms: { ...FAST, durationScale: 1 } });
+  const a = await s.player('A');
+  for (let i = 0; i < 5; i++) await s.player(`P${i}`, a.code);
+  const before = (await a.until((x) => x.players.length === 6)).players.map((p) => p.character);
+  assert.equal(new Set(before).size, 6);
+  assert.ok(before.every((c) => CHARACTERS[c]));
+  await a.post('start');
+  const after = (await a.until((x) => x.phase === 'play')).players.map((p) => p.character);
+  assert.deepEqual(after, before);
   await s.stop();
 });

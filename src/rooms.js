@@ -4,6 +4,8 @@ import {
   CODE_LETTERS, HttpError, MAX_PLAYERS, buildRounds, checkResult, cleanName, giveAwards, ranking, scoreResult, uniqueName,
 } from './logic.js';
 
+export const CHARACTER_COUNT = 10; // must match CHARACTERS in public/art.js
+
 const DEFAULTS = {
   countdownMs: 3000, // "get ready" before each minigame
   bonusMs: 1800, // extra time for the BONUS animation
@@ -40,7 +42,7 @@ export function createRooms(options = {}) {
         : null,
       awards: room.phase === 'final' ? room.awards : null,
       players: room.players.map((p) => ({
-        id: p.id, name: p.name, color: p.color, score: p.score, wins: p.wins,
+        id: p.id, name: p.name, color: p.color, character: p.character, score: p.score, wins: p.wins,
         connected: Boolean(p.send), waiting: p.waiting, done: Boolean(p.result), progress: p.progress,
         points: room.phase === 'scores' || room.phase === 'final' ? p.points : null,
       })),
@@ -152,11 +154,18 @@ export function createRooms(options = {}) {
   }
 
   // ---------- what the API calls ----------
+  /** A random character nobody else in the room has. */
+  function pickCharacter(room) {
+    const free = Array.from({ length: CHARACTER_COUNT }, (_, i) => i).filter((c) => !room.players.some((p) => p.character === c));
+    return free[crypto.randomInt(free.length)];
+  }
+
   function addPlayer(room, name) {
     const used = room.players.map((p) => p.color);
     const player = {
       id: newId(6), token: newId(24), name: uniqueName(name, room.players.map((p) => p.name)),
       color: [0, 1, 2, 3, 4, 5].find((c) => !used.includes(c)),
+      character: pickCharacter(room),
       joined: ++room.joins, waiting: room.phase === 'play' || room.phase === 'scores',
       score: 0, wins: 0, points: 0, progress: 0, result: null, send: null, close: null, goneTimer: null,
       stats: { oops: 0, fast: 0, perfect: 0, best: 0 }, seen: {}, seenOther: false,
