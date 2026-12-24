@@ -82,7 +82,7 @@ export function createApp({ config }) {
 
   async function api(req, res, pathname) {
     const ip = clientIp(req);
-    const m = pathname.match(/^\/api\/rooms(?:\/([A-Za-z]{4})\/(join|events|start|progress|result|leave))?$/);
+    const m = pathname.match(/^\/api\/rooms(?:\/([A-Za-z]{4})\/(join|events|start|progress|result|leave|addbot|removebot))?$/);
     if (!m) throw new HttpError(404, 'not found');
     const code = cleanCode(m[1]);
     const action = m[2] || 'create';

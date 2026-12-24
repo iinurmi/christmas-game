@@ -8,7 +8,9 @@ A fast, original Christmas party game for 1 to 10 players. Everyone gets the sam
 npm run dev
 ```
 
-Open http://localhost:3200. To try multiplayer alone, create a room and add pretend players (use your room code):
+Open http://localhost:3200. To try multiplayer alone, create a room and tap **Add bot** in the lobby.
+
+To test the live connections too, add pretend players that join over the network like real phones (use your room code):
 
 ```bash
 npm run bots -- ABCD 3

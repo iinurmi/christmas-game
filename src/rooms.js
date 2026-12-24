@@ -1,7 +1,7 @@
 // Rooms live in memory only: a restart ends running games, and nothing about players is stored.
 import crypto from 'node:crypto';
 import {
-  CODE_LETTERS, HttpError, MAX_PLAYERS, buildRounds, checkResult, cleanName, giveAwards, ranking, scoreResult, uniqueName,
+  BOT_NAMES, BOT_SKILLS, CODE_LETTERS, HttpError, MAX_PLAYERS, botResult, buildRounds, checkResult, cleanName, giveAwards, ranking, scoreResult, uniqueName,
 } from './logic.js';
 
 export const CHARACTER_COUNT = 10; // must match CHARACTERS in public/art.js, and be at least MAX_PLAYERS
@@ -43,7 +43,7 @@ export function createRooms(options = {}) {
       awards: room.phase === 'final' ? room.awards : null,
       players: room.players.map((p) => ({
         id: p.id, name: p.name, color: p.color, character: p.character, score: p.score, wins: p.wins,
-        connected: Boolean(p.send), waiting: p.waiting, done: Boolean(p.result), progress: p.progress,
+        bot: p.bot, connected: p.bot || Boolean(p.send), waiting: p.waiting, done: Boolean(p.result), progress: p.progress,
         points: room.phase === 'scores' || room.phase === 'final' ? p.points : null,
       })),
     };
@@ -58,7 +58,7 @@ export function createRooms(options = {}) {
   const active = (room) => room.players.filter((p) => !p.waiting);
 
   function start(room) {
-    room.players = room.players.filter((p) => p.send);
+    room.players = room.players.filter((p) => p.send || p.bot);
     room.gameNo++;
     room.rounds = buildRounds().map((r) => ({ ...r, duration: Math.round(r.duration * t.durationScale) }));
     room.index = -1;
@@ -84,19 +84,52 @@ export function createRooms(options = {}) {
       p.seenOther = p.seen[r.game] !== undefined && p.seen[r.game] !== r.twist;
       p.seen[r.game] = r.twist;
     }
+    playBots(room);
     later(room, intro + r.duration + t.graceMs, () => endRound(room));
     broadcast(room);
   }
 
+  // ---------- bots ----------
+  function stopBots(room) {
+    for (const timer of room.botTimers) clearTimeout(timer);
+    room.botTimers = [];
+  }
+
+  /** Decide each bot's result now, and show it bit by bit during the round. */
+  function playBots(room) {
+    stopBots(room);
+    const at = (ms, fn) => room.botTimers.push(setTimeout(fn, room.startAt + ms - Date.now()));
+    for (const p of active(room).filter((x) => x.bot)) {
+      p.plan = botResult(room.rounds[room.index], p.skill);
+      const { quality, timeMs } = p.plan;
+      for (let i = 1; i <= 4; i++) at((timeMs * i) / 5, () => showProgress(room, p, (quality * i) / 5));
+      at(timeMs, () => { finishBot(p); broadcast(room); });
+    }
+  }
+
+  function finishBot(p) {
+    p.result = p.plan;
+    p.progress = p.plan.quality;
+  }
+
+  /** Nobody should have to wait for a bot: the ones still going finish at once. */
+  function finishBots(room) {
+    stopBots(room);
+    for (const p of active(room)) if (p.bot && !p.result) finishBot(p);
+  }
+
   function closeIfAllDone(room) {
     if (room.phase !== 'play' || room.closing) return;
-    const waitingFor = active(room).filter((p) => p.send && !p.result);
-    if (waitingFor.length || !active(room).some((p) => p.result)) return;
+    const people = active(room).filter((p) => !p.bot);
+    if (people.some((p) => p.send && !p.result) || !people.some((p) => p.result)) return;
     room.closing = true;
+    finishBots(room);
+    broadcast(room);
     later(room, t.reactionMs, () => endRound(room));
   }
 
   function endRound(room) {
+    finishBots(room);
     const r = room.rounds[room.index];
     const list = active(room);
     for (const p of list) {
@@ -132,7 +165,7 @@ export function createRooms(options = {}) {
     player.send = null;
     player.close?.();
     room.players = room.players.filter((p) => p !== player);
-    if (!room.players.length) return destroy(room);
+    if (room.players.every((p) => p.bot)) return destroy(room);
     pickHost(room, player.id);
     broadcast(room);
     closeIfAllDone(room);
@@ -146,6 +179,7 @@ export function createRooms(options = {}) {
 
   function destroy(room) {
     clearTimeout(room.timer);
+    stopBots(room);
     for (const p of room.players) {
       clearTimeout(p.goneTimer);
       p.close?.();
@@ -160,16 +194,20 @@ export function createRooms(options = {}) {
     return free[crypto.randomInt(free.length)];
   }
 
-  function addPlayer(room, name) {
+  function newPlayer(room, name) {
     const used = room.players.map((p) => p.color);
-    const player = {
-      id: newId(6), token: newId(24), name: uniqueName(name, room.players.map((p) => p.name)),
+    return {
+      id: newId(6), bot: false, token: newId(24), name: uniqueName(name, room.players.map((p) => p.name)),
       color: Array.from({ length: MAX_PLAYERS }, (_, c) => c).find((c) => !used.includes(c)),
       character: pickCharacter(room),
       joined: ++room.joins, waiting: room.phase === 'play' || room.phase === 'scores',
       score: 0, wins: 0, points: 0, progress: 0, result: null, send: null, close: null, goneTimer: null,
       stats: { oops: 0, fast: 0, perfect: 0, best: 0 }, seen: {}, seenOther: false,
     };
+  }
+
+  function addPlayer(room, name) {
+    const player = newPlayer(room, name);
     room.players.push(player);
     // Someone who joins but never connects doesn't keep the place.
     player.goneTimer = setTimeout(() => remove(room, player), t.lobbyGraceMs);
@@ -186,7 +224,7 @@ export function createRooms(options = {}) {
     while (rooms.has(code));
     const room = {
       code, phase: 'lobby', players: [], host: null, gameNo: 0, rounds: [], index: -1, startAt: 0, endsAt: 0,
-      awards: null, timer: null, closing: false, joins: 0, touched: Date.now(),
+      awards: null, timer: null, botTimers: [], closing: false, joins: 0, touched: Date.now(),
     };
     rooms.set(code, room);
     const joined = addPlayer(room, name);
@@ -242,6 +280,33 @@ export function createRooms(options = {}) {
     };
   }
 
+  function lobbyHostOnly({ room, player }) {
+    if (room.host !== player.id) throw new HttpError(403, 'Only the host can change the bots');
+    if (room.phase !== 'lobby') throw new HttpError(409, 'Bots can only be changed in the lobby');
+  }
+
+  function addBot(who) {
+    lobbyHostOnly(who);
+    const { room } = who;
+    if (room.players.length >= MAX_PLAYERS) throw new HttpError(409, `The room is full (${MAX_PLAYERS} players)`);
+    const free = BOT_NAMES.filter((n) => !room.players.some((p) => p.name === n));
+    const name = uniqueName(free[crypto.randomInt(free.length || 1)] ?? 'Bot', room.players.map((p) => p.name));
+    // The least used skill level, so a group of bots is always a mix.
+    const count = (skill) => room.players.filter((p) => p.skill === skill).length;
+    const fewest = Math.min(...BOT_SKILLS.map(count));
+    const skills = BOT_SKILLS.filter((s) => count(s) === fewest);
+    // No token: nobody can act as a bot.
+    room.players.push({ ...newPlayer(room, name), bot: true, token: null, skill: skills[crypto.randomInt(skills.length)] });
+    broadcast(room);
+  }
+
+  function removeBot(who) {
+    lobbyHostOnly(who);
+    const bot = who.room.players.findLast((p) => p.bot);
+    if (!bot) throw new HttpError(409, 'There are no bots to remove');
+    remove(who.room, bot);
+  }
+
   function requestStart({ room, player }) {
     if (room.host !== player.id) throw new HttpError(403, 'Only the host can start the game');
     if (room.phase !== 'lobby' && room.phase !== 'final') throw new HttpError(409, 'The game is already running');
@@ -260,8 +325,12 @@ export function createRooms(options = {}) {
     currentRound(room, player, body);
     if (typeof body.progress !== 'number' || !(body.progress >= 0 && body.progress <= 1)) throw new HttpError(400, 'invalid progress');
     if (player.result) return;
-    player.progress = body.progress;
-    for (const p of room.players) p.send?.({ type: 'progress', id: player.id, progress: player.progress });
+    showProgress(room, player, body.progress);
+  }
+
+  function showProgress(room, player, value) {
+    player.progress = value;
+    for (const p of room.players) p.send?.({ type: 'progress', id: player.id, progress: value });
   }
 
   function result({ room, player }, body) {
@@ -285,7 +354,7 @@ export function createRooms(options = {}) {
   sweeper.unref();
 
   return {
-    create, join, auth, connect, progress, result, sweep, start: requestStart,
+    create, join, auth, connect, progress, result, sweep, start: requestStart, addbot: addBot, removebot: removeBot,
     leave: ({ room, player }) => remove(room, player),
     size: () => rooms.size,
     standings: (code) => ranking(get(code).players),

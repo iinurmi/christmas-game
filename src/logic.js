@@ -94,6 +94,20 @@ export function scoreResult(round, r) {
   return points * round.times;
 }
 
+// Bots don't play the minigames: they get a believable made-up result instead.
+export const BOT_NAMES = ['Nutmeg', 'Tinsel', 'Pickle', 'Mitten', 'Fudge', 'Sprout', 'Clove', 'Marzipan', 'Icicle'];
+export const BOT_SKILLS = [0.45, 0.65, 0.85]; // rough average quality of a weak, a normal and a strong bot
+
+export function botResult(round, skill, rand = Math.random) {
+  const flop = rand() < 0.25 * (1 - skill);
+  const raw = flop ? rand() * 0.25 : skill + (rand() - 0.5) * 0.5;
+  const quality = raw > 0.95 ? 1 : Math.max(0.05, raw);
+  const { timed, minMs } = GAMES[round.game];
+  const share = timed ? 0.95 - skill * 0.35 - rand() * 0.2 : 0.9 + rand() * 0.1;
+  const timeMs = Math.min(round.duration, Math.max(minMs, Math.round(round.duration * share)));
+  return { quality, timeMs, oops: Math.floor(rand() * (1 - quality) * 6) };
+}
+
 export const ranking = (players) => [...players].sort((a, b) => b.score - a.score || b.wins - a.wins || a.joined - b.joined);
 
 /** One playful award per player, each used once. */

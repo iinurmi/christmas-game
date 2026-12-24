@@ -105,7 +105,7 @@ async function connect() {
 function receive(msg) {
   if (msg.type === 'progress') {
     const p = state?.players.find((x) => x.id === msg.id);
-    if (p) { p.progress = msg.progress; drawRivals(); }
+    if (p) { p.progress = msg.progress; drawProgress(); }
     return;
   }
   // The fastest message seen so far gives the best estimate of the clock difference.
@@ -202,7 +202,7 @@ function startScreen() {
 
 const looks = (p) => ({ color: COLORS[p.color], character: p.character });
 const label = (p) => [
-  p.id === state.you ? 'you' : null, p.id === state.host ? 'host' : null, p.connected ? null : 'away',
+  p.id === state.you ? 'you' : null, p.id === state.host ? 'host' : null, p.bot ? 'bot' : null, p.connected ? null : 'away',
 ].filter(Boolean).join(', ');
 
 async function share() {
@@ -226,6 +226,12 @@ const leaveButton = () => h('button', { type: 'button', class: 'quiet', onclick:
 } }, 'Leave room');
 const hostName = () => state.players.find((p) => p.id === state.host)?.name || 'the host';
 
+const botButton = (action, words) => h('button', { type: 'button', onclick: () => send(action).catch((e) => notice(e.message)) }, words);
+/** The host can fill empty places with bots. */
+const botButtons = () => h('div', { class: 'row even' },
+  state.players.length < COLORS.length ? botButton('addbot', 'Add bot') : null,
+  state.players.some((p) => p.bot) ? botButton('removebot', 'Remove bot') : null);
+
 /** More than 6 players: smaller elves and rows, so everyone fits on a phone screen. */
 const crowded = () => state.players.length > 6;
 
@@ -239,6 +245,7 @@ function lobby() {
       h('small', { class: 'character' }, CHARACTERS[p.character]), h('small', {}, label(p))))),
     h('div', { class: 'stack' },
       h('button', { type: 'button', onclick: share }, 'Invite friends'),
+      isHost() ? botButtons() : null,
       isHost() ? h('button', { type: 'button', class: 'main', onclick: startGame }, n === 1 ? 'Play solo' : `Start with ${n} players`)
         : h('p', { class: 'lead' }, `Waiting for ${hostName()} to start`),
       leaveButton()));
@@ -284,7 +291,7 @@ function render(before) {
   if (state.phase === 'play' && !me.waiting) {
     const key = `${state.gameNo}:${state.round.index}`;
     if (round?.key !== key) beginRound(key, me);
-    drawRivals();
+    drawProgress();
     return;
   }
   round = null;
@@ -307,13 +314,14 @@ let round = null;
 function beginRound(key, me) {
   const r = state.round;
   const canvas = h('canvas', { 'aria-label': `${INFO[r.game].title}. ${cardText(r.game, r.twist).verb} ${cardText(r.game, r.twist).line}` });
-  const rivals = h('div', { class: crowded() ? 'rivals crowd' : 'rivals' });
+  const bar = h('i');
+  bar.style.background = COLORS[me.color];
   const stage = h('div', { id: 'stage' }, canvas);
-  show(`Round ${r.index + 1} of ${r.total}`, rivals, stage);
+  show(`Round ${r.index + 1} of ${r.total}`, h('div', { class: 'track' }, bar), stage);
   main.className = 'playing';
   setTempo(r.speed);
 
-  const self = { key, r, canvas, rivals, stage, color: COLORS[me.color], finished: me.done ? { quality: me.progress, at: -9999 } : null, count: null, sentAt: 0, sent: -1, oops: 0 };
+  const self = { key, r, canvas, bar, stage, color: COLORS[me.color], finished: me.done ? { quality: me.progress, at: -9999 } : null, count: null, sentAt: 0, sent: -1, oops: 0 };
   const env = {
     seed: r.seed, speed: r.speed, duration: r.duration, twist: r.twist, color: self.color, sfx,
     time: () => serverNow() - r.startAt,
@@ -360,17 +368,10 @@ function finishRound(self, t) {
   send('result', { round: self.r.index, game: state.gameNo, quality, timeMs: Math.max(0, Math.min(t, self.r.duration)), oops: self.oops }).catch(() => {});
 }
 
-function drawRivals() {
-  if (!round) return;
-  const others = state.players.filter((p) => !p.waiting);
-  if (round.rivals.childElementCount !== others.length) {
-    round.rivals.replaceChildren(...others.map((p) => {
-      const bar = h('i');
-      bar.style.background = COLORS[p.color];
-      return h('div', { class: 'rival' }, h('span', {}, p.name), h('div', { class: 'track' }, bar));
-    }));
-  }
-  others.forEach((p, i) => { round.rivals.children[i].querySelector('i').style.transform = `scaleX(${p.progress})`; });
+/** Only your own progress: the others' points come on the score screen. */
+function drawProgress() {
+  const me = state.players.find((p) => p.id === state.you);
+  if (round && me) round.bar.style.transform = `scaleX(${me.progress})`;
 }
 
 /** The surprise BONUS splash: turning rays, falling stars and a bouncing word. */

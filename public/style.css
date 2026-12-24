@@ -45,6 +45,7 @@ button:active:not(:disabled) { transform: translateY(2px); }
 .row { display: flex; gap: 10px; }
 .row > * { flex: 1; min-width: 0; }
 .row > button { flex: 0 0 auto; }
+.row.even > button { flex: 1; }
 
 .code { text-align: center; font-size: 62px; font-weight: 800; letter-spacing: 10px; padding-left: 10px; line-height: 1.1; color: var(--gold); }
 ul.elves { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -56,11 +57,7 @@ ul.elves.crowd { grid-template-columns: repeat(4, 1fr); gap: 6px; font-size: 14p
 
 #stage { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; }
 #stage canvas { display: block; border-radius: 18px; touch-action: none; }
-.rivals { display: flex; gap: 6px; padding-bottom: 6px; }
-.rivals.crowd { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px 6px; }
-.rival { flex: 1; min-width: 0; font-size: 12px; font-weight: 700; }
-.rival span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.track { height: 9px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; margin-top: 2px; }
+.track { height: 9px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; margin-bottom: 6px; }
 .track i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); transition: transform .2s; border-radius: 5px; }
 
 ol.scores { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
