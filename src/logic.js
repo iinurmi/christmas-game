@@ -1,0 +1,115 @@
+// Pure game rules: which minigames exist, round order, scoring and awards. No I/O here.
+export class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+export const bad = (message) => new HttpError(400, message);
+
+export const MAX_PLAYERS = 6;
+export const ROUNDS = 10;
+export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: they look like 1 and 0
+
+// ms: play time at normal speed. minMs: nobody can finish faster than this, so faster claims are rejected.
+// timed: finishing early earns up to 20 points. Otherwise all 100 points come from quality.
+export const GAMES = {
+  drop: { ms: 8000, minMs: 3000, timed: false },
+  roof: { ms: 7000, minMs: 0, timed: true },
+  list: { ms: 8000, minMs: 500, timed: true },
+  lights: { ms: 7000, minMs: 400, timed: true },
+  candles: { ms: 7000, minMs: 400, timed: true },
+  tree: { ms: 8500, minMs: 1200, timed: true },
+  globe: { ms: 6500, minMs: 500, timed: true },
+  wrap: { ms: 8000, minMs: 600, timed: true },
+};
+
+export function cleanName(input) {
+  if (typeof input !== 'string') throw bad('Please type a nickname');
+  const name = [...input.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 14).join('').trim();
+  if (!name) throw bad('Please type a nickname');
+  return name;
+}
+
+export function uniqueName(name, taken) {
+  let out = name;
+  for (let n = 2; taken.includes(out); n++) out = `${[...name].slice(0, 12).join('')} ${n}`;
+  return out;
+}
+
+export const cleanCode = (input) => String(input ?? '').trim().toUpperCase();
+
+function shuffle(list, rand) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** All 8 minigames in random order, then 2 of them again with a twist. The last round counts double. */
+export function buildRounds(rand = Math.random) {
+  const first = shuffle(Object.keys(GAMES), rand);
+  const again = shuffle(first.slice(0, -1), rand).slice(0, ROUNDS - first.length);
+  return [...first, ...again].map((game, i) => ({
+    game,
+    twist: i >= first.length,
+    double: i === ROUNDS - 1,
+    seed: Math.floor(rand() * 2 ** 31),
+    speed: Number((1 + i * 0.05).toFixed(2)),
+    duration: Math.round(GAMES[game].ms / (1 + i * 0.03)),
+  }));
+}
+
+/** Checks a reported result. Returns clean values or throws if the claim is impossible. */
+export function checkResult(round, body, elapsedMs) {
+  const { quality, timeMs, oops = 0 } = body;
+  for (const v of [quality, timeMs, oops]) if (typeof v !== 'number' || !Number.isFinite(v)) throw bad('invalid result');
+  if (quality < 0 || quality > 1 || timeMs < 0 || oops < 0) throw bad('invalid result');
+  // 750 ms of slack for clock differences between phone and server.
+  if (elapsedMs < -750 || timeMs > elapsedMs + 750) throw bad('result sent too early');
+  if (quality > 0.5 && timeMs < GAMES[round.game].minMs) throw bad('impossibly fast');
+  return { quality, timeMs: Math.min(timeMs, round.duration), oops: Math.min(99, Math.floor(oops)) };
+}
+
+/** 0-100 points: 80 for how well, 20 for how fast. Double in the last round. */
+export function scoreResult(round, r) {
+  if (!r) return 0;
+  const speed = GAMES[round.game].timed ? 1 - r.timeMs / round.duration : r.quality;
+  const points = Math.round(80 * r.quality + 20 * r.quality * Math.max(0, speed));
+  return points * (round.double ? 2 : 1);
+}
+
+export const ranking = (players) => [...players].sort((a, b) => b.score - a.score || b.wins - a.wins || a.joined - b.joined);
+
+/** One playful award per player, each used once. */
+export function giveAwards(players) {
+  const ranked = ranking(players);
+  const out = {};
+  const give = (p, title) => { if (p && !out[p.id]) out[p.id] = title; };
+  const best = (key, min = 0) => {
+    const left = ranked.filter((p) => !out[p.id] && key(p) > min);
+    return left.sort((a, b) => key(b) - key(a))[0];
+  };
+  give(ranked[0], 'Saviour of Christmas');
+  give(best((p) => p.stats.oops, 3), 'Coal Collector');
+  give(best((p) => p.stats.fast, 0), 'Fastest Mittens');
+  give(best((p) => p.stats.perfect, 0), 'Perfectionist Elf');
+  give(best((p) => p.stats.best, 60), 'One-Hit Wonder');
+  const rest = ['Head of Cocoa', 'Moral Support Elf', 'Napping Reindeer', 'Glitter Inspector', 'Sock Quality Control'];
+  for (const p of ranked) if (!out[p.id]) out[p.id] = rest.shift();
+  return out;
+}
+
+export function rateLimiter({ windowMs, max }) {
+  const hits = new Map();
+  return (key) => {
+    const now = Date.now();
+    let e = hits.get(key);
+    if (!e || now > e.reset) hits.set(key, (e = { count: 0, reset: now + windowMs }));
+    e.count++;
+    if (hits.size > 10000) for (const [k, v] of hits) if (now > v.reset) hits.delete(k);
+    return e.count <= max;
+  };
+}

@@ -1,0 +1,16 @@
+{
+  "name": "tonttu-rush",
+  "version": "0.1.0",
+  "description": "Tonttu Rush: a fast Christmas party game of tiny minigames for 1-6 players. Zero dependencies.",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js",
+    "bots": "node scripts/bots.js",
+    "docker:test": "bash scripts/docker-smoke-test.sh"
+  },
+  "license": "MIT"
+}

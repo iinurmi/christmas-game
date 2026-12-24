@@ -1,0 +1,12 @@
+# Local test of the production image: http://localhost:3201 (or: npm run docker:test)
+services:
+  server:
+    build: .
+    environment:
+      BASE_URL: http://localhost:3201
+    ports:
+      - "127.0.0.1:3201:3000"
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]

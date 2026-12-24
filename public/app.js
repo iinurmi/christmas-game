@@ -1,0 +1,437 @@
+// Screens, the live connection and the minigame runner.
+import { COLORS, CREAM, H, INK, W, box, elf, fitText, text, twoLines } from './art.js';
+import { isSoundOn, setMusic, setSound, setTempo, sfx, unlock } from './audio.js';
+import { INFO, makeGame } from './games.js';
+
+const main = document.getElementById('main');
+const $ = (id) => document.getElementById(id);
+/** Build an element. Text always goes in as text, never as HTML. */
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (v !== null && v !== undefined && v !== false) el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return el;
+}
+let noticeTimer;
+function notice(msg, ms = 3500) {
+  $('notice').textContent = msg;
+  $('notice').hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { $('notice').hidden = true; }, ms);
+}
+
+// ---------- talking to the server ----------
+const load = (store) => { try { return JSON.parse(store.getItem('tr-seat')); } catch { return null; } };
+let seat = load(sessionStorage); // { code, token }: this tab's place in a room
+let state = null;
+let offset = Infinity; // this device's clock minus the server's
+let connection = 0;
+const serverNow = () => Date.now() - offset;
+
+async function api(path, body = {}) {
+  const res = await fetch(`api/rooms${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(seat ? { 'X-Player-Token': seat.token } : {}) },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong'), { status: res.status });
+  return data;
+}
+const send = (action, body) => api(`/${seat.code}/${action}`, body);
+
+function takeSeat(s, name) {
+  seat = { code: s.code, token: s.token, name };
+  sessionStorage.setItem('tr-seat', JSON.stringify(seat));
+  localStorage.setItem('tr-seat', JSON.stringify(seat));
+  history.replaceState(null, '', `?room=${s.code}`);
+  connect();
+}
+function dropSeat(message) {
+  connection++;
+  seat = null;
+  state = null;
+  round = null;
+  sessionStorage.removeItem('tr-seat');
+  localStorage.removeItem('tr-seat');
+  setMusic(false);
+  startScreen();
+  if (message) notice(message);
+}
+
+async function connect() {
+  const mine = ++connection;
+  let wait = 500;
+  while (mine === connection) {
+    const abort = new AbortController();
+    let watchdog;
+    const alive = () => {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(() => abort.abort(), 35000); // the server says hello every 15 s
+    };
+    try {
+      alive();
+      const res = await fetch(`api/rooms/${seat.code}/events`, { headers: { 'X-Player-Token': seat.token }, signal: abort.signal });
+      if (mine !== connection) return abort.abort();
+      if (res.status === 401 || res.status === 404) return dropSeat('That room has closed.');
+      if (!res.ok) throw new Error('busy');
+      wait = 500;
+      offset = Infinity;
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (mine !== connection) { abort.abort(); return; }
+        if (done) break;
+        alive();
+        buffer += value;
+        const parts = buffer.split('\n\n');
+        buffer = parts.pop();
+        for (const part of parts) if (part.startsWith('data: ')) receive(JSON.parse(part.slice(6)));
+      }
+    } catch { /* try again below */ }
+    clearTimeout(watchdog);
+    if (mine !== connection) return;
+    notice('Reconnecting…', 1500);
+    await new Promise((r) => setTimeout(r, wait));
+    wait = Math.min(5000, wait * 2);
+  }
+}
+
+function receive(msg) {
+  if (msg.type === 'progress') {
+    const p = state?.players.find((x) => x.id === msg.id);
+    if (p) { p.progress = msg.progress; drawRivals(); }
+    return;
+  }
+  // The fastest message seen so far gives the best estimate of the clock difference.
+  offset = Math.min(offset, Date.now() - msg.now);
+  const before = state;
+  state = msg;
+  applyMusic();
+  render(before);
+}
+
+// ---------- header ----------
+const isHost = () => state && state.host === state.you;
+function applyMusic() {
+  // Six phones playing music slightly out of step sounds messy, so only the host's plays unless you choose.
+  const choice = localStorage.getItem('tr-music');
+  const on = Boolean(state) && (choice ? choice === 'on' : isHost());
+  $('music').textContent = on ? 'Music on' : 'Music off';
+  $('music').dataset.on = on ? '1' : '';
+  setMusic(on);
+}
+$('music').addEventListener('click', () => {
+  localStorage.setItem('tr-music', $('music').dataset.on ? 'off' : 'on');
+  applyMusic();
+});
+const showSound = () => { $('sound').textContent = isSoundOn() ? 'Sound on' : 'Sound off'; };
+$('sound').addEventListener('click', () => { setSound(!isSoundOn()); showSound(); });
+addEventListener('pointerdown', unlock);
+addEventListener('pointerup', unlock); // iPhones accept the end of a tap, not the start
+addEventListener('keydown', unlock);
+showSound();
+
+// ---------- elves outside the minigames ----------
+const elves = new Set();
+function elfCanvas(size, opts, cls = 'elf') {
+  const c = h('canvas', { class: `elf ${cls}`, 'aria-hidden': 'true' });
+  const dpr = Math.min(3, devicePixelRatio || 1);
+  c.width = c.height = size * dpr;
+  c.style.width = c.style.height = `${size}px`;
+  elves.add({ c, opts, scale: (size * dpr) / 170 });
+  return c;
+}
+function animateElves(t) {
+  for (const e of elves) {
+    if (!e.c.isConnected) { if (e.seen) elves.delete(e); continue; }
+    e.seen = true;
+    const g = e.c.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, e.c.width, e.c.height);
+    elf(g, e.c.width / 2, 112 * e.scale, e.scale, { ...e.opts, t: t + (e.opts.shift || 0) });
+  }
+}
+
+// ---------- screens ----------
+function show(where, ...children) {
+  main.className = '';
+  $('where').textContent = where;
+  main.replaceChildren(...children.flat().filter(Boolean));
+  main.scrollTop = 0;
+}
+
+function startScreen() {
+  const linked = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  const old = load(localStorage);
+  const name = h('input', { id: 'name', maxlength: 14, autocomplete: 'nickname', enterkeyhint: 'done', value: localStorage.getItem('tr-name') || '' });
+  const code = h('input', { id: 'code', maxlength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: linked });
+  let busy = false;
+  const go = async (path) => {
+    if (busy) return;
+    const nick = name.value.trim();
+    if (!nick) { name.focus(); return notice('Type a nickname first'); }
+    if (path === 'join' && !/^[A-Za-z]{4}$/.test(code.value.trim())) { code.focus(); return notice('The room code has 4 letters'); }
+    busy = true;
+    try {
+      localStorage.setItem('tr-name', nick);
+      takeSeat(await api(path === 'join' ? `/${code.value.trim().toUpperCase()}/join` : '', { name: nick }), nick);
+    } catch (e) {
+      notice(e.message);
+    }
+    busy = false;
+  };
+  const join = h('button', { type: 'button', class: linked ? 'main' : '', onclick: () => go('join') }, 'Join');
+  show('',
+    elfCanvas(150, { color: COLORS[0] }, 'hero'),
+    h('h1', {}, 'Tonttu Rush'),
+    h('p', { class: 'lead' }, 'Ten frantic Christmas jobs. One best elf.'),
+    old && !seat ? h('div', { class: 'stack' }, h('button', { type: 'button', class: 'main', onclick: () => takeSeat(old, old.name) }, `Back to room ${old.code}`)) : null,
+    h('label', { for: 'name' }, 'Nickname'), name,
+    h('label', { for: 'code' }, 'Room code'),
+    h('div', { class: 'row' }, code, join),
+    h('div', { class: 'stack' }, h('button', { type: 'button', class: linked ? '' : 'main', onclick: () => go('create') }, 'Create a new room')));
+  code.addEventListener('keydown', (e) => { if (e.key === 'Enter') go('join'); });
+}
+
+const label = (p) => [
+  p.id === state.you ? 'you' : null, p.id === state.host ? 'host' : null, p.connected ? null : 'away',
+].filter(Boolean).join(', ');
+
+async function share() {
+  const url = `${location.origin}${location.pathname}?room=${state.code}`;
+  try {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Tonttu Rush', text: `Join my room ${state.code}`, url });
+    else { await navigator.clipboard.writeText(url); notice('Link copied'); }
+  } catch (e) {
+    if (e.name !== 'AbortError') notice(url, 9000);
+  }
+}
+const startGame = (ev) => {
+  ev.currentTarget.disabled = true;
+  const b = ev.currentTarget;
+  send('start').catch((e) => { b.disabled = false; notice(e.message); });
+};
+const leaveButton = () => h('button', { type: 'button', class: 'quiet', onclick: async () => {
+  await send('leave').catch(() => {});
+  history.replaceState(null, '', location.pathname);
+  dropSeat();
+} }, 'Leave room');
+const hostName = () => state.players.find((p) => p.id === state.host)?.name || 'the host';
+
+function lobby() {
+  const n = state.players.length;
+  show('',
+    h('p', { class: 'lead' }, 'Room code'),
+    h('div', { class: 'code' }, state.code),
+    h('ul', { class: 'elves' }, state.players.map((p, i) => h('li', { class: p.connected ? '' : 'away' },
+      elfCanvas(92, { color: COLORS[p.color], shift: i * 90 }), p.name, h('small', {}, label(p))))),
+    h('div', { class: 'stack' },
+      h('button', { type: 'button', onclick: share }, 'Invite friends'),
+      isHost() ? h('button', { type: 'button', class: 'main', onclick: startGame }, n === 1 ? 'Play solo' : `Start with ${n} players`)
+        : h('p', { class: 'lead' }, `Waiting for ${hostName()} to start`),
+      leaveButton()));
+}
+
+const ranked = () => [...state.players].filter((p) => !p.waiting).sort((a, b) => b.score - a.score || b.wins - a.wins);
+const scoreRow = (p, small, extra) => h('li', { class: p.id === state.you ? 'me' : '' },
+  elfCanvas(52, { color: COLORS[p.color], mood: extra.mood }), h('span', { class: 'name' }, p.name, small ? h('small', {}, small) : null),
+  h('span', { class: 'plus' }, extra.plus || ''), h('span', { class: 'total' }, String(p.score)));
+
+function scores() {
+  const r = state.round;
+  const best = Math.max(...state.players.map((p) => p.points || 0));
+  show(`Round ${r.index + 1} of ${r.total}`,
+    h('h2', {}, INFO[r.game].title),
+    h('ol', { class: 'scores' }, ranked().map((p) => scoreRow(p, null, { plus: `+${p.points}`, mood: p.points >= 50 || (p.points && p.points === best) ? 'happy' : 'sad' }))),
+    h('p', { class: 'lead' }, r.index === r.total - 2 ? 'Last round next. Double points!' : r.index < r.total - 1 ? 'Next job coming up' : 'Counting the presents'));
+}
+
+function finalScreen() {
+  const list = ranked();
+  const winner = list[0];
+  let best = null;
+  if (list.length === 1 && winner.id === state.you) {
+    best = Math.max(winner.score, Number(localStorage.getItem('tr-best')) || 0);
+    localStorage.setItem('tr-best', String(best));
+  }
+  show('',
+    elfCanvas(150, { color: COLORS[winner.color], prop: 'stars' }, 'hero'),
+    h('h2', {}, list.length === 1 ? `${winner.score} points` : `${winner.name} wins!`),
+    best !== null ? h('p', { class: 'lead' }, best > winner.score ? `Your best is ${best}` : 'Your best so far!') : null,
+    h('ol', { class: 'scores' }, list.map((p) => scoreRow(p, state.awards[p.id], { mood: 'happy' }))),
+    h('div', { class: 'stack' },
+      isHost() ? h('button', { type: 'button', class: 'main', onclick: startGame }, 'Play again')
+        : h('p', { class: 'lead' }, `Waiting for ${hostName()} to start again`),
+      h('button', { type: 'button', onclick: share }, 'Invite friends'),
+      leaveButton()));
+}
+
+function render(before) {
+  const me = state.players.find((p) => p.id === state.you);
+  const changed = before?.phase !== state.phase;
+  if (state.phase === 'play' && !me.waiting) {
+    const key = `${state.gameNo}:${state.round.index}`;
+    if (round?.key !== key) beginRound(key, me);
+    drawRivals();
+    return;
+  }
+  round = null;
+  if (me.waiting) {
+    return show('', elfCanvas(150, { color: COLORS[me.color] }, 'hero'), h('h2', {}, 'A game is running'),
+      h('p', { class: 'lead' }, `You're in for the next one. They're on round ${state.round.index + 1} of ${state.round.total}.`), leaveButton());
+  }
+  if (state.phase === 'lobby') lobby();
+  else if (state.phase === 'scores') scores();
+  else {
+    finalScreen();
+    setTempo(1);
+    if (changed) sfx('finale');
+  }
+}
+
+// ---------- the minigame runner ----------
+let round = null;
+
+function beginRound(key, me) {
+  const r = state.round;
+  const canvas = h('canvas', { 'aria-label': `${INFO[r.game].title}. ${INFO[r.game].hint}` });
+  const rivals = h('div', { class: 'rivals' });
+  const stage = h('div', { id: 'stage' }, canvas);
+  show(`Round ${r.index + 1} of ${r.total}`, rivals, stage);
+  main.className = 'playing';
+  setTempo(r.speed);
+
+  const self = { key, r, canvas, rivals, stage, color: COLORS[me.color], finished: me.done ? { quality: me.progress, at: -9999 } : null, count: null, sentAt: 0, sent: -1, oops: 0 };
+  const env = {
+    seed: r.seed, speed: r.speed, duration: r.duration, twist: r.twist, color: self.color, sfx,
+    time: () => serverNow() - r.startAt,
+    good: () => sfx('good'),
+    oops: () => { self.oops++; sfx('oops'); },
+    progress(q) {
+      const now = Date.now();
+      if (q === self.sent || now - self.sentAt < 300 || self.finished) return;
+      self.sent = q;
+      self.sentAt = now;
+      send('progress', { round: r.index, game: state.gameNo, progress: q }).catch(() => {});
+    },
+    finish: () => { self.pending = true; },
+  };
+  self.game = makeGame(r.game, env);
+  self.time = env.time;
+  round = self;
+
+  const at = (e) => {
+    const b = canvas.getBoundingClientRect();
+    return [((e.clientX - b.left) / b.width) * W, ((e.clientY - b.top) / b.height) * H];
+  };
+  const live = () => round === self && !self.finished && !self.pending && self.time() >= 0 && self.time() < r.duration;
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+    if (live()) self.game.down?.(...at(e));
+  });
+  canvas.addEventListener('pointermove', (e) => { if (live()) self.game.move?.(...at(e)); });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => self.game.up?.());
+  self.onKey = (e) => {
+    const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', ' ': 'space' }[e.key];
+    if (!dir || !live() || document.activeElement?.tagName === 'BUTTON') return;
+    e.preventDefault();
+    self.game.key?.(dir);
+  };
+}
+addEventListener('keydown', (e) => { if (round && !e.repeat) round.onKey(e); });
+
+function finishRound(self, t) {
+  const quality = self.game.quality();
+  self.finished = { quality, at: t };
+  sfx(quality >= 0.5 ? 'win' : 'fail');
+  send('result', { round: self.r.index, game: state.gameNo, quality, timeMs: Math.max(0, Math.min(t, self.r.duration)), oops: self.oops }).catch(() => {});
+}
+
+function drawRivals() {
+  if (!round) return;
+  const others = state.players.filter((p) => !p.waiting);
+  if (round.rivals.childElementCount !== others.length) {
+    round.rivals.replaceChildren(...others.map((p) => {
+      const bar = h('i');
+      bar.style.background = COLORS[p.color];
+      return h('div', { class: 'rival' }, h('span', {}, p.name), h('div', { class: 'track' }, bar));
+    }));
+  }
+  others.forEach((p, i) => { round.rivals.children[i].querySelector('i').style.transform = `scaleX(${p.progress})`; });
+}
+
+function drawRound(self, now) {
+  const { canvas, r, game } = self;
+  const room = self.stage.getBoundingClientRect();
+  const scale = Math.min(room.width / W, room.height / H);
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const pw = Math.round(W * scale * dpr);
+  const ph = Math.round(H * scale * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+    canvas.style.width = `${W * scale}px`;
+    canvas.style.height = `${H * scale}px`;
+  }
+  const g = canvas.getContext('2d');
+  g.setTransform(pw / W, 0, 0, ph / H, 0, 0);
+  const t = self.time();
+  const info = INFO[r.game];
+
+  if (t < 0) {
+    const n = Math.ceil(-t / 1000);
+    if (n !== self.count) { self.count = n; sfx('tick'); }
+    g.fillStyle = r.double ? '#8f2f37' : ['#2b3a80', '#2a6a55', '#7a3158', '#355c7d'][r.index % 4];
+    g.fillRect(0, 0, W, H);
+    if (r.double) text(g, 'Last round, double points', W / 2, 60, 23, '#ffd84f');
+    text(g, info.title, W / 2, 108, 24, 'rgba(255,255,255,.75)');
+    const pop = 1 + Math.max(0, (-t % 1000) / 1000 - 0.75) * 0.4; // a little beat on every second
+    fitText(g, r.twist && info.twistVerb ? info.twistVerb : info.verb, W / 2, 175, 66 * pop, W - 40, CREAM);
+    twoLines(g, r.twist ? info.twist : info.hint, W / 2, 246, 24, W - 40, r.twist ? '#ffd84f' : CREAM);
+    elf(g, W / 2, 400, 1.15, { color: self.color, t: now });
+    text(g, String(Math.min(3, n)), W - 48, 470, 60, '#ffd84f');
+    return;
+  }
+  if (self.count) { self.count = 0; sfx('go'); }
+
+  const live = !self.finished;
+  if (live) {
+    game.update?.(Math.min(t, r.duration));
+    if (self.pending || t >= r.duration) finishRound(self, t);
+  }
+  const shown = self.finished ? Math.min(t, Math.max(0, self.finished.at)) : t;
+  game.draw(g, shown);
+
+  if (!self.finished) {
+    const left = 1 - t / r.duration;
+    box(g, 0, H - 10, W, 10, 0, 'rgba(0,0,0,.35)');
+    box(g, 0, H - 10, W * left, 10, 0, left < 0.3 ? '#ff6a5e' : '#ffd84f');
+    return;
+  }
+  const age = t - self.finished.at;
+  if (age < 250) return;
+  const { quality } = self.finished;
+  const good = quality >= 0.5;
+  g.fillStyle = good ? 'rgba(23,60,58,.86)' : 'rgba(58,26,48,.86)';
+  g.fillRect(0, 0, W, H);
+  const s = 1.7 * Math.min(1, (age - 250) / 160);
+  elf(g, W / 2, 320, s, { color: self.color, mood: good ? 'happy' : 'sad', prop: good ? (quality === 1 ? 'stars' : null) : info.fail, t: now });
+  fitText(g, good ? info.win : info.lose, W / 2, 92, 50, W - 30, good ? '#ffd84f' : '#ffb3ab', { outline: INK });
+  if (age > 1200 && state.players.some((p) => p.connected && !p.done && !p.waiting && p.id !== state.you)) text(g, 'Waiting for the others', W / 2, 470, 20, CREAM);
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (round) drawRound(round, now);
+  animateElves(now);
+}
+requestAnimationFrame(frame);
+
+if (seat) { show('', h('p', { class: 'lead' }, 'Connecting…')); connect(); } else startScreen();

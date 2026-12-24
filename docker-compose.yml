@@ -1,0 +1,22 @@
+# Production, behind the shared Caddy in /opt/caddy. See docs/HOSTING.md.
+services:
+  server:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TRUST_PROXY: "true"
+    expose:
+      - "3000"
+    networks:
+      web:
+        # The name Caddy uses to reach this app. Unique per app.
+        aliases: ["${APP_SLUG:?set APP_SLUG in .env}"]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+networks:
+  web:
+    external: true

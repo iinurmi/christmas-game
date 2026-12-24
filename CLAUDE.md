@@ -1,0 +1,23 @@
+# Project guide for Claude
+
+Tonttu Rush: a mobile-first Christmas party game of tiny minigames for 1-6 players. The maintainer is not a full-time developer: explain in plain language and keep steps click-by-click. Spun off from the small-app-template, without its login and database.
+
+It is an original game. Keep names, characters, art, minigames and music our own; never copy them from other games.
+
+## Where things are
+- `src/logic.js`: rules (minigame list, round order, scoring, awards, limits on impossible results). `src/rooms.js`: rooms and round timing, in memory. `src/app.js`: HTTP, security headers, rate limits, live event stream.
+- `public/games.js`: the 8 minigames. `public/art.js`: drawing. `public/audio.js`: music and sounds. `public/app.js`: screens, connection, minigame runner.
+- Node.js 24, **zero npm dependencies**, no build step.
+
+## Adding or changing a minigame
+1. Add it to `GAMES` in `src/logic.js` and to `INFO` and `MAKERS` in `public/games.js`. `buildRounds` always plays every game once, then fills up to `ROUNDS`.
+2. Use only the seeded random `r()` for layout, so every phone gets the same one.
+3. `quality()` must stay between 0 and 1, and be 0 if the player does nothing.
+
+## Rules
+- Players must never receive each other's tokens. Never log tokens.
+- User text goes into the page only via `h()` or canvas text, never `innerHTML`. The CSP forbids inline scripts and styles.
+- The app runs under a sub-path: use relative links only.
+- New files in `public/` must be added to `STATIC` in `src/app.js`.
+- Run `npm test` before every commit, check UI at 375px width, and add a line to `CHANGELOG.md`.
+- Commit only when the user asks. After a push, remind the user that the live server still needs updating (docs/HOSTING.md).

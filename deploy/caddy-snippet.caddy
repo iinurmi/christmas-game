@@ -1,0 +1,7 @@
+# Route file for the shared Caddy (https://github.com/iinurmi/server-caddy): save it on the server
+# as /opt/caddy-apps/christmas-game.caddy and reload Caddy. Replace /christmas-game with the path from BASE_URL
+# and christmas-game with APP_SLUG.
+# The app strips the path itself, so use "handle", not "handle_path". See docs/HOSTING.md.
+handle /christmas-game* {
+	reverse_proxy christmas-game:3000
+}

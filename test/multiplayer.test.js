@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FAST, sleep, startApp } from './helpers.js';
+
+test('three players play a whole game and get a winner', async () => {
+  const s = await startApp({ rooms: { ...FAST, durationScale: 0.1 } });
+  const a = await s.player('Aino');
+  const b = await s.player('Bram', a.code);
+  const c = await s.player('Aino', a.code);
+  await a.until((x) => x.players.length === 3);
+  assert.equal((await b.post('start')).status, 403, 'only the host starts');
+  assert.equal((await a.post('start')).status, 200);
+  assert.equal((await a.post('start')).status, 409);
+  let seeds;
+  for (let i = 0; i < 10; i++) {
+    const states = await Promise.all([a, b, c].map((p) => p.until((x) => x.phase === 'play' && x.round.index === i)));
+    seeds = states.map((x) => x.round.seed);
+    assert.equal(new Set(seeds).size, 1, 'same layout for everyone');
+    const { duration, startAt } = states[0].round;
+    await sleep(Math.max(0, startAt - Date.now()) + duration);
+    const where = { round: i, game: 1, timeMs: duration };
+    // Short test rounds are quicker than any human, so quality stays at or below 0.5.
+    assert.equal((await a.post('result', { ...where, quality: 0.5 })).status, 200);
+    assert.equal((await b.post('result', { ...where, quality: 0.3 })).status, 200);
+    if (i === 0) assert.equal((await a.post('result', { ...where, quality: 0.5 })).status, 409, 'one result per round');
+    if (i % 2) await c.post('result', { ...where, quality: 0.1 });
+  }
+  const end = await a.until((x) => x.phase === 'final');
+  const by = Object.fromEntries(end.players.map((p) => [p.name, p]));
+  assert.ok(by.Aino.score > by.Bram.score && by.Bram.score > by['Aino 2'].score);
+  assert.equal(by.Aino.wins, 10);
+  assert.equal(end.awards[by.Aino.id], 'Saviour of Christmas');
+  assert.equal((await a.post('start')).status, 200, 'play again');
+  const again = await b.until((x) => x.gameNo === 2);
+  assert.ok(again.players.every((p) => p.score === 0));
+  await s.stop();
+});
+
+test('room is full at 6, and latecomers wait for the next game', async () => {
+  const s = await startApp({ rooms: { ...FAST, durationScale: 1 } });
+  const a = await s.player('A');
+  await a.post('start');
+  const late = await s.player('Late', a.code);
+  const st = await late.until((x) => x.phase === 'play');
+  assert.equal(st.players.find((p) => p.name === 'Late').waiting, true);
+  assert.equal((await late.post('result', { round: 0, game: 1, quality: 0, timeMs: 0 })).status, 409);
+  for (let i = 0; i < 4; i++) await s.player(`P${i}`, a.code);
+  assert.equal((await s.post(`/${a.code}/join`, { name: 'Seventh' })).status, 409);
+  await s.stop();
+});
+
+test('a dropped player keeps their place, the host role moves on, and the lobby is tidied', async () => {
+  const s = await startApp({ rooms: { ...FAST, durationScale: 1 } });
+  const a = await s.player('A');
+  const b = await s.player('B', a.code);
+  await a.post('start');
+  await b.until((x) => x.phase === 'play');
+  a.disconnect();
+  const moved = await b.until((x) => x.host === b.states.findLast((m) => m.type === 'state').you);
+  assert.equal(moved.players.length, 2, 'still in the game');
+  await a.connect();
+  await b.until((x) => x.players.every((p) => p.connected));
+
+  const c = await s.player('C');
+  const d = await s.player('D', c.code);
+  d.disconnect();
+  await c.until((x) => x.players.length === 1);
+  await s.stop();
+});
+
+test('empty rooms are deleted, and the number of rooms is limited', async () => {
+  const s = await startApp({ rooms: { ...FAST, maxRooms: 1, emptyMs: 0, lobbyGraceMs: 60000 } });
+  assert.equal((await s.post('', { name: 'A' })).status, 200);
+  assert.equal((await s.post('', { name: 'B' })).status, 503);
+  s.app.rooms.sweep();
+  assert.equal(s.app.rooms.size(), 0);
+  await s.stop();
+});
