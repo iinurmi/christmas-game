@@ -7,7 +7,7 @@ export class HttpError extends Error {
 }
 export const bad = (message) => new HttpError(400, message);
 
-export const MAX_PLAYERS = 6;
+export const MAX_PLAYERS = 10; // public/art.js needs a colour for each, and giveAwards enough titles
 export const ROUNDS = 10;
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: they look like 1 and 0
 
@@ -110,7 +110,8 @@ export function giveAwards(players) {
   give(best((p) => p.stats.fast, 0), 'Fastest Mittens');
   give(best((p) => p.stats.perfect, 0), 'Perfectionist Elf');
   give(best((p) => p.stats.best, 60), 'One-Hit Wonder');
-  const rest = ['Head of Cocoa', 'Moral Support Elf', 'Napping Reindeer', 'Glitter Inspector', 'Sock Quality Control'];
+  const rest = ['Head of Cocoa', 'Moral Support Elf', 'Napping Reindeer', 'Glitter Inspector', 'Sock Quality Control',
+    'Gingerbread Taster', 'Bauble Polisher', 'Sleigh Parking Attendant', 'Keeper of the Stapler'];
   for (const p of ranked) if (!out[p.id]) out[p.id] = rest.shift();
   return out;
 }

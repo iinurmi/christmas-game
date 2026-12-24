@@ -1,7 +1,7 @@
 {
   "name": "tonttu-rush",
   "version": "0.2.2",
-  "description": "Tonttu Rush: a fast Christmas party game of tiny minigames for 1-6 players. Zero dependencies.",
+  "description": "Tonttu Rush: a fast Christmas party game of tiny minigames for 1-10 players. Zero dependencies.",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24" },

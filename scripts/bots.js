@@ -7,7 +7,7 @@ if (!/^[A-Za-z]{4}$/.test(code || '')) {
   process.exit(1);
 }
 const url = `${base}/api/rooms/${code.toUpperCase()}`;
-const NAMES = ['Nutmeg', 'Tinsel', 'Pickle', 'Mitten', 'Fudge'];
+const NAMES = ['Nutmeg', 'Tinsel', 'Pickle', 'Mitten', 'Fudge', 'Sprout', 'Clove', 'Marzipan', 'Icicle'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
 async function bot(name) {

@@ -1,6 +1,6 @@
 # Tonttu Rush
 
-A fast, original Christmas party game for 1 to 6 players. Everyone gets the same tiny minigame at the same moment, on their own phone. Ten rounds, about two to three minutes, one best elf.
+A fast, original Christmas party game for 1 to 10 players. Everyone gets the same tiny minigame at the same moment, on their own phone. Ten rounds, about two to three minutes, one best elf.
 
 ## Play on this computer
 
@@ -13,6 +13,8 @@ Open http://localhost:3200. To try multiplayer alone, create a room and add pret
 ```bash
 npm run bots -- ABCD 3
 ```
+
+The number is how many to add, up to 9.
 
 ## Play on phones in the same Wi-Fi
 

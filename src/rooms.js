@@ -4,7 +4,7 @@ import {
   CODE_LETTERS, HttpError, MAX_PLAYERS, buildRounds, checkResult, cleanName, giveAwards, ranking, scoreResult, uniqueName,
 } from './logic.js';
 
-export const CHARACTER_COUNT = 10; // must match CHARACTERS in public/art.js
+export const CHARACTER_COUNT = 10; // must match CHARACTERS in public/art.js, and be at least MAX_PLAYERS
 
 const DEFAULTS = {
   countdownMs: 3000, // "get ready" before each minigame
@@ -164,7 +164,7 @@ export function createRooms(options = {}) {
     const used = room.players.map((p) => p.color);
     const player = {
       id: newId(6), token: newId(24), name: uniqueName(name, room.players.map((p) => p.name)),
-      color: [0, 1, 2, 3, 4, 5].find((c) => !used.includes(c)),
+      color: Array.from({ length: MAX_PLAYERS }, (_, c) => c).find((c) => !used.includes(c)),
       character: pickCharacter(room),
       joined: ++room.joins, waiting: room.phase === 'play' || room.phase === 'scores',
       score: 0, wins: 0, points: 0, progress: 0, result: null, send: null, close: null, goneTimer: null,
@@ -203,7 +203,7 @@ export function createRooms(options = {}) {
   function join(code, nameInput) {
     const name = cleanName(nameInput);
     const room = get(code);
-    if (room.players.length >= MAX_PLAYERS) throw new HttpError(409, 'That room is full (6 players)');
+    if (room.players.length >= MAX_PLAYERS) throw new HttpError(409, `That room is full (${MAX_PLAYERS} players)`);
     return addPlayer(room, name);
   }
 

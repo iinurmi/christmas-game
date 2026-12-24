@@ -1,7 +1,8 @@
 // Everything is drawn in code on a canvas of 360 x 520 units. No image files.
 export const W = 360;
 export const H = 520;
-export const COLORS = ['#e4504a', '#37a878', '#4a93e0', '#f0b434', '#a478dc', '#ee86b0'];
+// One per player. The minigames decorate with the first six only.
+export const COLORS = ['#e4504a', '#37a878', '#4a93e0', '#f0b434', '#a478dc', '#ee86b0', '#4fd0d6', '#b4dc4e', '#a86f48', '#98a2b8'];
 export const INK = '#1b2145';
 export const CREAM = '#fff4dd';
 

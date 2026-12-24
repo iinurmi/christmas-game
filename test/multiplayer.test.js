@@ -38,7 +38,7 @@ test('three players play a whole game and get a winner', async () => {
   await s.stop();
 });
 
-test('room is full at 6, and latecomers wait for the next game', async () => {
+test('room is full at 10, everyone has their own colour, and latecomers wait for the next game', async () => {
   const s = await startApp({ rooms: { ...FAST, durationScale: 1 } });
   const a = await s.player('A');
   await a.post('start');
@@ -46,8 +46,10 @@ test('room is full at 6, and latecomers wait for the next game', async () => {
   const st = await late.until((x) => x.phase === 'play');
   assert.equal(st.players.find((p) => p.name === 'Late').waiting, true);
   assert.equal((await late.post('result', { round: 0, game: 1, quality: 0, timeMs: 0 })).status, 409);
-  for (let i = 0; i < 4; i++) await s.player(`P${i}`, a.code);
-  assert.equal((await s.post(`/${a.code}/join`, { name: 'Seventh' })).status, 409);
+  for (let i = 0; i < 8; i++) await s.player(`P${i}`, a.code);
+  const full = await a.until((x) => x.players.length === 10);
+  assert.deepEqual(full.players.map((p) => p.color).sort(), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.equal((await s.post(`/${a.code}/join`, { name: 'Eleventh' })).status, 409);
   await s.stop();
 });
 
@@ -109,9 +111,9 @@ test('everyone in a room gets a different character and keeps it', async () => {
   assert.equal(CHARACTERS.length, CHARACTER_COUNT);
   const s = await startApp({ rooms: { ...FAST, durationScale: 1 } });
   const a = await s.player('A');
-  for (let i = 0; i < 5; i++) await s.player(`P${i}`, a.code);
-  const before = (await a.until((x) => x.players.length === 6)).players.map((p) => p.character);
-  assert.equal(new Set(before).size, 6);
+  for (let i = 0; i < 9; i++) await s.player(`P${i}`, a.code);
+  const before = (await a.until((x) => x.players.length === 10)).players.map((p) => p.character);
+  assert.equal(new Set(before).size, 10);
   assert.ok(before.every((c) => CHARACTERS[c]));
   await a.post('start');
   const after = (await a.until((x) => x.phase === 'play')).players.map((p) => p.character);

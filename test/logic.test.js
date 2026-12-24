@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GAMES, buildRounds, checkResult, cleanName, giveAwards, ranking, scoreResult, uniqueName } from '../src/logic.js';
+import { GAMES, MAX_PLAYERS, buildRounds, checkResult, cleanName, giveAwards, ranking, scoreResult, uniqueName } from '../src/logic.js';
 
 test('a game has 10 different challenges, one bonus in the middle, and a triple last round', () => {
   const seen = new Set();
@@ -59,6 +59,16 @@ test('ties go to the player with more round wins, and everyone gets their own aw
   const awards = giveAwards(list);
   assert.equal(new Set(Object.values(awards)).size, 6);
   assert.equal(awards.b, 'Saviour of Christmas');
+  // A full room where nobody earned a special award still has enough titles.
+  const idle = Array.from({ length: MAX_PLAYERS }, (_, i) => ({ id: `p${i}`, score: 0, wins: 0, joined: i, stats: { oops: 0, fast: 0, perfect: 0, best: 0 } }));
+  const titles = Object.values(giveAwards(idle));
+  assert.ok(titles.every(Boolean));
+  assert.equal(new Set(titles).size, MAX_PLAYERS);
+});
+
+test('there is a different colour for every player', async () => {
+  const { COLORS } = await import('../public/art.js');
+  assert.equal(new Set(COLORS).size, MAX_PLAYERS);
 });
 
 test('every minigame on the server exists in the browser code', async () => {

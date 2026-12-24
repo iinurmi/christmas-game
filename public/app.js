@@ -226,13 +226,16 @@ const leaveButton = () => h('button', { type: 'button', class: 'quiet', onclick:
 } }, 'Leave room');
 const hostName = () => state.players.find((p) => p.id === state.host)?.name || 'the host';
 
+/** More than 6 players: smaller elves and rows, so everyone fits on a phone screen. */
+const crowded = () => state.players.length > 6;
+
 function lobby() {
   const n = state.players.length;
   show('',
     h('p', { class: 'lead' }, 'Room code'),
     h('div', { class: 'code' }, state.code),
-    h('ul', { class: 'elves' }, state.players.map((p, i) => h('li', { class: p.connected ? '' : 'away' },
-      elfCanvas(92, { ...looks(p), shift: i * 90 }), p.name,
+    h('ul', { class: crowded() ? 'elves crowd' : 'elves' }, state.players.map((p, i) => h('li', { class: p.connected ? '' : 'away' },
+      elfCanvas(crowded() ? 60 : 92, { ...looks(p), shift: i * 90 }), p.name,
       h('small', { class: 'character' }, CHARACTERS[p.character]), h('small', {}, label(p))))),
     h('div', { class: 'stack' },
       h('button', { type: 'button', onclick: share }, 'Invite friends'),
@@ -243,7 +246,7 @@ function lobby() {
 
 const ranked = () => [...state.players].filter((p) => !p.waiting).sort((a, b) => b.score - a.score || b.wins - a.wins);
 const scoreRow = (p, small, extra) => h('li', { class: p.id === state.you ? 'me' : '' },
-  elfCanvas(52, { ...looks(p), mood: extra.mood }), h('span', { class: 'name' }, p.name, small ? h('small', {}, small) : null),
+  elfCanvas(crowded() ? 38 : 52, { ...looks(p), mood: extra.mood }), h('span', { class: 'name' }, p.name, small ? h('small', {}, small) : null),
   h('span', { class: 'plus' }, extra.plus || ''), h('span', { class: 'total' }, String(p.score)));
 
 function scores() {
@@ -251,7 +254,7 @@ function scores() {
   const best = Math.max(...state.players.map((p) => p.points || 0));
   show(`Round ${r.index + 1} of ${r.total}`,
     h('h2', {}, INFO[r.game].title + (r.times > 1 ? ` (${r.times}× points)` : '')),
-    h('ol', { class: 'scores' }, ranked().map((p) => scoreRow(p, null, { plus: `+${p.points}`, mood: p.points >= 50 || (p.points && p.points === best) ? 'happy' : 'sad' }))),
+    h('ol', { class: crowded() ? 'scores crowd' : 'scores' }, ranked().map((p) => scoreRow(p, null, { plus: `+${p.points}`, mood: p.points >= 50 || (p.points && p.points === best) ? 'happy' : 'sad' }))),
     h('p', { class: 'lead' }, r.index === r.total - 2 ? 'Last round next. Triple points!' : r.index < r.total - 1 ? 'Next job coming up' : 'Counting the presents'));
 }
 
@@ -267,7 +270,7 @@ function finalScreen() {
     elfCanvas(150, { ...looks(winner), prop: 'stars' }, 'hero'),
     h('h2', {}, list.length === 1 ? `${winner.score} points` : `${winner.name} wins!`),
     best !== null ? h('p', { class: 'lead' }, best > winner.score ? `Your best is ${best}` : 'Your best so far!') : null,
-    h('ol', { class: 'scores' }, list.map((p) => scoreRow(p, state.awards[p.id], { mood: 'happy' }))),
+    h('ol', { class: crowded() ? 'scores crowd' : 'scores' }, list.map((p) => scoreRow(p, state.awards[p.id], { mood: 'happy' }))),
     h('div', { class: 'stack' },
       isHost() ? h('button', { type: 'button', class: 'main', onclick: startGame }, 'Play again')
         : h('p', { class: 'lead' }, `Waiting for ${hostName()} to start again`),
@@ -304,7 +307,7 @@ let round = null;
 function beginRound(key, me) {
   const r = state.round;
   const canvas = h('canvas', { 'aria-label': `${INFO[r.game].title}. ${cardText(r.game, r.twist).verb} ${cardText(r.game, r.twist).line}` });
-  const rivals = h('div', { class: 'rivals' });
+  const rivals = h('div', { class: crowded() ? 'rivals crowd' : 'rivals' });
   const stage = h('div', { id: 'stage' }, canvas);
   show(`Round ${r.index + 1} of ${r.total}`, rivals, stage);
   main.className = 'playing';

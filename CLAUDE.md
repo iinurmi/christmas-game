@@ -1,6 +1,6 @@
 # Project guide for Claude
 
-Tonttu Rush: a mobile-first Christmas party game of tiny minigames for 1-6 players. The maintainer is not a full-time developer: explain in plain language and keep steps click-by-click. Spun off from the small-app-template, without its login and database.
+Tonttu Rush: a mobile-first Christmas party game of tiny minigames for 1-10 players. The maintainer is not a full-time developer: explain in plain language and keep steps click-by-click. Spun off from the small-app-template, without its login and database.
 
 It is an original game. Keep names, characters, art, minigames and music our own; never copy them from other games.
 
