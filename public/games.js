@@ -1,7 +1,7 @@
 // The minigames. Each one gets the same `seed` on every phone, so everybody plays the same layout.
 // A game object has: draw(g, t), quality() 0..1, and optionally update(t), down(x, y), move(x, y), up(x, y), key(dir).
 // It calls env.finish() when the player is done, env.oops() on a mistake and env.good() on a hit.
-import { W, H, COLORS, CREAM, INK, box, circle, coal, elf, fitText, gift, line, mark, night, ornament, poly, room, santa, star, text } from './art.js';
+import { W, H, COLORS, CREAM, INK, bigExtras, bigHat, box, circle, coal, elf, fitText, gift, line, mark, night, ornament, poly, room, santa, star, text } from './art.js';
 
 export function seeded(seed) {
   let a = seed >>> 0;
@@ -176,7 +176,7 @@ export const INFO = {
   ham: { title: 'Ham Guard', verb: 'BONK!', line: 'the mice', twistLine: 'only the mice', change: 'Spare the kitten!', fail: 'stars', win: 'Ham saved!', lose: 'Just the bone!' },
   sprout: { title: 'Sprout Tennis', verb: 'WHACK!', line: 'the sprouts back', change: 'High throws!', fail: 'stars', win: 'Game, set, sprout!', lose: 'Eat your greens!' },
   hockey: { title: 'Gingerbread Hockey', verb: 'SHOOT!', line: 'swipe to score', change: 'Bigger goalie!', fail: 'snow', win: 'What a shot!', lose: 'Iced out!' },
-  candy: { title: 'Candy Cruncher', verb: 'EAT!', line: 'tap tap tap', change: 'Bigger candy!', fail: 'ribbon', win: 'Sugar rush!', lose: 'Tummy ache!' },
+  candy: { title: 'Candy Cruncher', verb: 'EAT!', line: 'tap tap tap', change: 'Bigger box!', fail: 'ribbon', win: 'Sugar rush!', lose: 'Tummy ache!' },
   traffic: { title: 'Christmas Traffic', verb: 'DODGE!', line: 'the traffic', change: 'Icy road!', fail: 'snow', win: 'Home for Christmas!', lose: 'Honk honk!' },
 };
 /** What the card says. `seenOther`: this player has already played the other version in this room. */
@@ -1448,8 +1448,28 @@ function hockey(env, r) {
   };
 }
 
+/** One piece from the box of chocolates. */
+function chocolate(g, kind, x, y, s) {
+  if (kind === 0) {
+    circle(g, x, y, s, '#5a2f1c');
+    line(g, [[x - s * 0.5, y + s * 0.1], [x - s * 0.1, y - s * 0.4], [x + s * 0.5, y - s * 0.1]], '#fff4dd', s * 0.2);
+  } else if (kind === 1) {
+    box(g, x - s * 0.9, y - s * 0.9, s * 1.8, s * 1.8, s * 0.4, '#9a5a33');
+    line(g, [[x - s * 0.5, y + s * 0.4], [x - s * 0.2, y - s * 0.4], [x + s * 0.1, y + s * 0.4], [x + s * 0.5, y - s * 0.4]], '#5a2f1c', s * 0.2);
+  } else if (kind === 2) {
+    circle(g, x, y, s, '#f6e3bd');
+    star(g, x, y, s * 0.6, '#e4504a');
+  } else {
+    box(g, x - s * 0.9, y - s * 0.9, s * 1.8, s * 1.8, s * 0.7, '#ee86b0');
+    circle(g, x, y, s * 0.4, '#5a2f1c');
+  }
+}
+
 function candy(env) {
   const n = env.twist ? 34 : 26;
+  const cols = 9;
+  const top = 508 - Math.ceil(n / cols) * 32;
+  const well = (i) => [W / 2 + ((i % cols) - (cols - 1) / 2) * 34, top + 9 + Math.floor(i / cols) * 32];
   let eaten = 0;
   let last = -9999;
   let crumbs = [];
@@ -1458,7 +1478,7 @@ function candy(env) {
     if (t - last < 60 || eaten === n) return; // nobody chews faster than this
     last = t;
     eaten++;
-    crumbs = [...crumbs.slice(-20), ...[-1, 0, 1].map((k) => ({ at: t, vx: k * 0.11 + Math.sin(eaten * 5) * 0.06, red: (eaten + k) % 2 }))];
+    crumbs = [...crumbs.slice(-20), ...[-1, 0, 1].map((k) => ({ at: t, vx: k * 0.11 + Math.sin(eaten * 5) * 0.06, dark: (eaten + k) % 2 }))];
     if (eaten % 4 === 0) env.good(); else env.sfx('swish');
     env.progress(eaten / n);
     if (eaten === n) env.finish();
@@ -1473,8 +1493,6 @@ function candy(env) {
       const chew = clamp(1 - (t - last) / 130);
       const y = 208;
       const fat = 1 + q * 0.62; // the cheeks fill up
-      poly(g, [[78, 148], [96, 62], [142, 88], [168, 22], [214, 62], [262, 34], [282, 148]], env.color);
-      circle(g, 264, 30, 17, '#f5c84c');
       circle(g, W / 2 - 104 - q * 20, y - 8, 21, '#eeb98f');
       circle(g, W / 2 + 104 + q * 20, y - 8, 21, '#eeb98f');
       circle(g, W / 2, y, 106, '#f7cda8');
@@ -1482,7 +1500,7 @@ function candy(env) {
         circle(g, W / 2 + d * (58 + q * 22), y + 42 + chew * 4, 50 * fat, '#f7cda8');
         circle(g, W / 2 + d * (76 + q * 34), y + 44 + chew * 4, 19 * fat, `rgba(238,120,110,${0.35 + q * 0.4})`);
       }
-      line(g, [[84, 146], [116, 134], [148, 144], [180, 132], [212, 144], [244, 134], [276, 146]], CREAM, 25);
+      bigHat(g, env.color, t);
       const wide = 21 + q * 8; // the eyes grow with the sugar
       for (const d of [-1, 1]) {
         circle(g, W / 2 + d * 38, y - 14, wide, '#fff');
@@ -1491,37 +1509,28 @@ function candy(env) {
         circle(g, W / 2 + d * 38 + shake + 3, y - 13, 3, '#fff');
       }
       circle(g, W / 2, y + 18, 11, '#ee9d80');
+      bigExtras(g, t, q);
       const my = y + 66;
       box(g, W / 2 - 34, my - 11 - chew * 9, 68, 26 + chew * 20, 14, '#5c1f35');
-      // one cane with a crook at the bottom end, pushed up into the mouth bite by bite
-      const full = env.twist ? 236 : 196;
-      const len = full * (1 - q);
-      if (eaten < n) {
-        const top = my + 4;
-        const end = top + len;
-        const x = W / 2;
-        const path = [[x, top], [x, end - 20], ...Array.from({ length: 9 }, (_, i) => { const a = Math.PI - (i / 8) * Math.PI; return [x + 25 + Math.cos(a) * 25, end - 20 + Math.sin(a) * 25]; })];
-        const points = path.filter(([, py]) => py >= top);
-        if (points.length > 1) {
-          line(g, points, '#fff', 30);
-          line(g, points, '#fbf3ee', 24);
-          const walk = dots(points, 4);
-          for (let i = 5; i < walk.length - 3; i += 8) {
-            const [ax, ay] = walk[i - 2];
-            const [bx, by] = walk[i + 2];
-            const a = Math.atan2(by - ay, bx - ax);
-            const [cx, cy] = walk[i];
-            line(g, [[cx + Math.cos(a + 1) * 12, cy + Math.sin(a + 1) * 12], [cx - Math.cos(a + 1) * 12, cy - Math.sin(a + 1) * 12]], '#e4504a', 9);
-          }
-        }
-      }
       box(g, W / 2 - 13, my - 13 - chew * 9, 26, 17, 4, '#fff'); // one proud tooth
       for (const c of crumbs) {
         const age = t - c.at;
-        if (age < 600) circle(g, W / 2 + c.vx * age, my + 6 - age * 0.12 + age * age * 0.0006, 5, c.red ? '#e4504a' : '#fff');
+        if (age < 600) circle(g, W / 2 + c.vx * age, my + 6 - age * 0.12 + age * age * 0.0006, 5, c.dark ? '#5a2f1c' : '#f6e3bd');
+      }
+      box(g, 14, top - 14, W - 28, 508 - top + 10, 12, '#b3303c');
+      box(g, 20, top - 8, W - 40, 508 - top, 8, '#f3d9a4');
+      for (let i = 0; i < n; i++) {
+        const [x, wy] = well(i);
+        circle(g, x, wy, 14, '#d8b274');
+        if (i >= eaten) chocolate(g, i % 4, x, wy, 11);
+      }
+      const fly = (t - last) / 110; // the piece on its way from the box to the mouth
+      if (eaten && fly < 1) {
+        const [x, wy] = well(eaten - 1);
+        chocolate(g, (eaten - 1) % 4, x + (W / 2 - x) * fly, wy + (my + 4 - wy) * fly, 11 + fly * 6);
       }
       if (!eaten) finger(g, 292, 420 + Math.abs(Math.sin(t / 110)) * 18, Math.sin(t / 55) > 0);
-      else if (t - last < 110) text(g, ['CRUNCH', 'NOM', 'CHOMP'][eaten % 3], eaten % 2 ? 76 : 284, 372, 30, '#ffd84f', { outline: INK });
+      else if (t - last < 110) text(g, ['CRUNCH', 'NOM', 'CHOMP'][eaten % 3], eaten % 2 ? 76 : 284, 338, 30, '#ffd84f', { outline: INK });
     },
   };
 }

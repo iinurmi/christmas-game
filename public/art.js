@@ -226,6 +226,46 @@ const EXTRAS = {
   },
 };
 
+/** The hat on the close-up face in Candy Cruncher: wider than on the elf, so it fits the head and the screen. */
+export function bigHat(g, color, t, character = myCharacter) {
+  if (!HATS[character]) {
+    poly(g, [[78, 148], [96, 62], [142, 88], [168, 22], [214, 62], [262, 34], [282, 148]], color);
+    circle(g, 264, 30, 17, '#f5c84c');
+    line(g, [[84, 146], [116, 134], [148, 144], [180, 132], [212, 144], [244, 134], [276, 146]], CREAM, 25);
+    return;
+  }
+  g.save();
+  g.translate(W / 2, 142);
+  g.scale(3.1, 1.7);
+  g.translate(0, 24);
+  HATS[character](g, color, t);
+  g.restore();
+}
+/** Where the EXTRAS go on that face: [x, y, scale, mitten height]. Parts that don't fit are placed off the screen. */
+const BIG = {
+  0: [[180, 237, 2.8]],
+  1: [[180, 275, 3]],
+  2: [[180, 231, 2.4]],
+  3: [[180, 220, 3]],
+  4: [[180, 219, 3.17]],
+  5: [[180, 219, 3.17]],
+  6: [[180, 253, 3.3]],
+  7: [[180, 231, 2.6]],
+  8: [[-62, 152, 2, 0]], // just the whisk
+  9: [[180, 230, 3.6, 999], [-44, 158, 1.5, 0]], // eye bags, then the coffee
+};
+/** `sugar` goes from 0 to 1. Draw this before the mouth. */
+export function bigExtras(g, t, sugar, character = myCharacter) {
+  for (const [x, y, s, hand = 0] of BIG[character] || []) {
+    g.save();
+    if (character === 7) { g.beginPath(); g.rect(0, 0, W, 262); g.clip(); } // the carrot, not the buttons
+    g.translate(x, y + (character === 5 ? sugar * 34 : 0)); // so much sugar that the dark glasses slip
+    g.scale(s, s);
+    EXTRAS[character](g, hand, t);
+    g.restore();
+  }
+}
+
 /** The tonttu: a bean-shaped elf with one tooth and enormous mittens, dressed as one of the CHARACTERS. */
 export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null, t = 0, character = myCharacter } = {}) {
   g.save();
