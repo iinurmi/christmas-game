@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { createApp } from '../src/app.js';
 
-export const FAST = { countdownMs: 20, graceMs: 60, reactionMs: 10, scoresMs: 20, durationScale: 0.02, hostGraceMs: 40, lobbyGraceMs: 120 };
+export const FAST = { countdownMs: 20, bonusMs: 5, graceMs: 60, reactionMs: 10, scoresMs: 20, durationScale: 0.02, hostGraceMs: 40, lobbyGraceMs: 120 };
 
 export async function startApp({ basePath = '', ...config } = {}) {
   const server = http.createServer();

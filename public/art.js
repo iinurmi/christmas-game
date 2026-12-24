@@ -160,6 +160,41 @@ export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null
   g.restore();
 }
 
+/** A green tick or a red cross in a circle. */
+export function mark(g, ok, x, y, s) {
+  circle(g, x, y, s * 1.18, '#fff');
+  circle(g, x, y, s, ok ? '#24945f' : '#d8433d');
+  if (ok) line(g, [[x - s * 0.45, y + s * 0.02], [x - s * 0.12, y + s * 0.38], [x + s * 0.48, y - s * 0.36]], '#fff', s * 0.26);
+  else {
+    line(g, [[x - s * 0.36, y - s * 0.36], [x + s * 0.36, y + s * 0.36]], '#fff', s * 0.26);
+    line(g, [[x + s * 0.36, y - s * 0.36], [x - s * 0.36, y + s * 0.36]], '#fff', s * 0.26);
+  }
+}
+
+/** Our own Santa: a round fellow who is mostly beard, with a patched coat. */
+export function santa(g, x, y, s) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  box(g, -24, 40, 20, 18, 6, INK);
+  box(g, 4, 40, 20, 18, 6, INK);
+  line(g, [[-30, 12], [-46, -16]], '#c9403b', 13);
+  line(g, [[30, 12], [46, -16]], '#c9403b', 13);
+  circle(g, -47, -20, 9, '#37a878');
+  circle(g, 47, -20, 9, '#37a878');
+  circle(g, 0, 16, 36, '#c9403b');
+  box(g, 12, 26, 15, 15, 3, '#f0b434');
+  circle(g, 0, -20, 21, '#f7cda8');
+  for (const [a, b, q] of [[-15, -8, 11], [15, -8, 11], [-9, 4, 13], [9, 4, 13], [0, 14, 12]]) circle(g, a, b, q, '#fff');
+  circle(g, 0, -15, 5.5, '#ee8f7a');
+  circle(g, -8, -24, 2.6, INK);
+  circle(g, 8, -24, 2.6, INK);
+  poly(g, [[-22, -30], [22, -30], [10, -56], [-30, -50]], '#c9403b');
+  line(g, [[-21, -31], [21, -31]], '#fff', 9);
+  circle(g, -31, -49, 7, '#fff');
+  g.restore();
+}
+
 export function star(g, x, y, r, fill) {
   poly(g, Array.from({ length: 10 }, (_, i) => {
     const a = -Math.PI / 2 + (i * Math.PI) / 5;

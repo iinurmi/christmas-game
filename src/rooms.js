@@ -6,9 +6,10 @@ import {
 
 const DEFAULTS = {
   countdownMs: 3000, // "get ready" before each minigame
+  bonusMs: 1800, // extra time for the BONUS animation
   graceMs: 1500, // wait for slow phones after time is up
   reactionMs: 1300, // let the last finisher see their reaction
-  scoresMs: 4200,
+  scoresMs: 2500,
   hostGraceMs: 6000, // a host who reloads the page keeps the role
   lobbyGraceMs: 20000, // a disconnected player's place in the lobby
   emptyMs: 2 * 60 * 1000, // room with nobody connected
@@ -70,11 +71,12 @@ export function createRooms(options = {}) {
     if (room.index >= room.rounds.length) return finish(room);
     const r = room.rounds[room.index];
     room.phase = 'play';
-    room.startAt = Date.now() + t.countdownMs;
+    const intro = t.countdownMs + (r.bonus ? t.bonusMs : 0);
+    room.startAt = Date.now() + intro;
     room.endsAt = room.startAt + r.duration;
     room.closing = false;
     for (const p of room.players) Object.assign(p, { result: null, progress: 0, points: 0 });
-    later(room, t.countdownMs + r.duration + t.graceMs, () => endRound(room));
+    later(room, intro + r.duration + t.graceMs, () => endRound(room));
     broadcast(room);
   }
 

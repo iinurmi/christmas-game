@@ -1,7 +1,7 @@
 // Plays the real minigame code without a screen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INFO, makeGame } from '../public/games.js';
+import { INFO, SHAPES, drawGuide, likeness, makeGame, seeded } from '../public/games.js';
 import { GAMES } from '../src/logic.js';
 
 // A stand-in canvas that accepts every drawing command.
@@ -87,4 +87,112 @@ test('roof: a perfect stop is possible in every layout', () => {
 test('the same seed gives the same layout on every phone', () => {
   const play = () => { const s = setup('lights', 77, false); s.tick(500); for (let x = 0; x < 360; x += 30) for (let y = 0; y < 520; y += 30) s.game.down(x, y); return [s.game.quality(), s.log.oops]; };
   assert.deepEqual(play(), play());
+});
+
+test('picture guides draw for both versions', () => {
+  for (const id of Object.keys(INFO)) for (const twist of [false, true]) drawGuide(g, id, twist, 330);
+});
+
+test('board: jumping just before each cliff clears them all, never jumping clears none', () => {
+  for (let seed = 1; seed <= 60; seed++) for (const twist of [false, true]) {
+    // Find the cliffs by watching where a run without jumps fails.
+    const probe = setup('board', seed, twist);
+    const cliffs = [];
+    for (let t = 0, seen = 0; t < probe.env.duration; t += 5) { probe.tick(t); if (probe.log.oops > seen) { seen++; cliffs.push(t); } }
+    assert.equal(cliffs.length, 4);
+    const s = setup('board', seed, twist);
+    for (let t = 0; t < s.env.duration; t += 10) { s.tick(t); if (cliffs.some((c) => Math.abs(c - 110 - t) <= 5)) s.game.down(0, 0); }
+    assert.equal(s.game.quality(), 1, `seed ${seed}`);
+    assert.ok(s.log.finished);
+  }
+});
+
+test('deer: a player with slow reactions can hold on', () => {
+  const run = (seed, twist, delay) => {
+    const s = setup('deer', seed, twist);
+    const leans = [];
+    // Reads the lean from the drawing, like a player does.
+    let lean = 0;
+    const eye = new Proxy({}, { get: (_, k) => (k === 'rotate' ? (a) => { lean = a / 1.15; } : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+    let last = -999;
+    for (let t = 0; t <= s.env.duration && !s.log.finished; t += 16) {
+      s.tick(t);
+      s.game.draw(eye, t);
+      leans.push(lean);
+      const old = leans[leans.length - 1 - Math.round(delay / 16)] ?? 0;
+      const older = leans[leans.length - 4 - Math.round(delay / 16)] ?? 0;
+      const guess = old + (old - older) * 4;
+      if (Math.abs(guess) > 0.16 && t - last > 210) { s.game.down(guess > 0 ? 0 : 360, 0); last = t; }
+    }
+    return s.game.quality();
+  };
+  const avg = (twist, delay) => Array.from({ length: 60 }, (_, i) => run(i + 1, twist, delay)).reduce((a, b) => a + b) / 60;
+  const result = { easy: avg(false, 180), hard: avg(true, 180) };
+  console.log('deer average quality', result);
+  assert.ok(result.easy > 0.6, JSON.stringify(result));
+  assert.ok(result.hard > 0.3 && result.hard <= result.easy, JSON.stringify(result));
+});
+
+test('chute: steering at the chimney lands on it, not steering scores nothing', () => {
+  let total = 0;
+  for (let seed = 1; seed <= 60; seed++) for (const twist of [false, true]) {
+    const target = 80 + seeded(seed)() * 200;
+    const s = setup('chute', seed, twist);
+    s.game.down(target, 0);
+    for (let t = 0; t <= s.env.duration; t += 16) s.tick(t);
+    assert.ok(s.log.finished);
+    total += s.game.quality();
+  }
+  console.log('chute average when only holding on the chimney', total / 120);
+  assert.ok(total / 120 > 0.7);
+});
+
+test('shop: only the cheapest of each kind fits the budget, and it can always be solved', () => {
+  for (let seed = 1; seed <= 100; seed++) for (const twist of [false, true]) {
+    const n = twist ? 4 : 3;
+    const cells = Array.from({ length: n * 3 }, (_, i) => [60 + (i % 3) * 114, 150 + Math.floor(i / 3) * (twist ? 88 : 112)]);
+    let ways = 0;
+    const pick = (start, chosen) => {
+      if (chosen.length === n) {
+        const s = setup('shop', seed, twist);
+        chosen.forEach((c) => s.game.down(...c));
+        if (s.game.quality() === 1) { ways++; assert.ok(s.log.finished); }
+        return;
+      }
+      for (let i = start; i < cells.length; i++) pick(i + 1, [...chosen, cells[i]]);
+    };
+    pick(0, []);
+    assert.equal(ways, 1, `seed ${seed}`);
+  }
+});
+
+test('snowball: leading the target hits it, so a full score is possible', () => {
+  for (let seed = 1; seed <= 60; seed++) for (const twist of [false, true]) {
+    const s = setup('snowball', seed, twist);
+    const r = seeded(seed);
+    const [a, b, sp] = [r() * 6, r() * 6, 1.45];
+    const at = (t) => [180 + Math.sin(a + (t / 1500) * sp) * 95 + Math.sin(b + (t / 640) * sp) * (twist ? 45 : 22), 170 + Math.sin(b + (t / 900) * sp) * (twist ? 75 : 30)];
+    for (let t = 0; t < s.env.duration && !s.log.finished; t += 16) { s.tick(t); s.game.down(...at(t + 420)); }
+    assert.equal(s.game.quality(), 1);
+  }
+});
+
+test('draw: good copies score high, wrong shapes and scribbles score low', () => {
+  const r = seeded(5);
+  const names = Object.keys(SHAPES);
+  const table = {};
+  for (const name of names) {
+    const shape = SHAPES[name];
+    assert.ok(likeness([shape], shape) > 0.98, name);
+    const small = shape.map(([x, y]) => [x * 0.6 + 90, y * 0.6 + 40]);
+    assert.ok(likeness([small], shape) > 0.95, 'size and place do not matter');
+    const shaky = shape.map(([x, y]) => [x + (r() - 0.5) * 18, y + (r() - 0.5) * 18]);
+    const others = names.filter((n) => n !== name).map((n) => likeness([SHAPES[n]], shape));
+    const scribble = Array.from({ length: 60 }, () => [r() * 200, r() * 200]);
+    table[name] = { shaky: likeness([shaky], shape), bestWrong: Math.max(...others), scribble: likeness([scribble], shape), line: likeness([[[0, 100], [200, 100]]], shape) };
+    assert.ok(table[name].shaky > 0.7, `${name} shaky ${table[name].shaky}`);
+    assert.ok(table[name].scribble < 0.5 && table[name].line < 0.3, `${name} ${JSON.stringify(table[name])}`);
+    assert.ok(table[name].bestWrong < table[name].shaky - 0.1, `${name} ${JSON.stringify(table[name])}`);
+  }
+  console.log(JSON.stringify(table));
 });

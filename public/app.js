@@ -1,7 +1,7 @@
 // Screens, the live connection and the minigame runner.
-import { COLORS, CREAM, H, INK, W, box, elf, fitText, text, twoLines } from './art.js';
+import { COLORS, CREAM, H, INK, W, box, elf, fitText, poly, star, text, twoLines } from './art.js';
 import { isSoundOn, setMusic, setSound, setTempo, sfx, unlock } from './audio.js';
-import { INFO, makeGame } from './games.js';
+import { INFO, drawGuide, makeGame } from './games.js';
 
 const main = document.getElementById('main');
 const $ = (id) => document.getElementById(id);
@@ -247,9 +247,9 @@ function scores() {
   const r = state.round;
   const best = Math.max(...state.players.map((p) => p.points || 0));
   show(`Round ${r.index + 1} of ${r.total}`,
-    h('h2', {}, INFO[r.game].title),
+    h('h2', {}, INFO[r.game].title + (r.times > 1 ? ` (${r.times}× points)` : '')),
     h('ol', { class: 'scores' }, ranked().map((p) => scoreRow(p, null, { plus: `+${p.points}`, mood: p.points >= 50 || (p.points && p.points === best) ? 'happy' : 'sad' }))),
-    h('p', { class: 'lead' }, r.index === r.total - 2 ? 'Last round next. Double points!' : r.index < r.total - 1 ? 'Next job coming up' : 'Counting the presents'));
+    h('p', { class: 'lead' }, r.index === r.total - 2 ? 'Last round next. Triple points!' : r.index < r.total - 1 ? 'Next job coming up' : 'Counting the presents'));
 }
 
 function finalScreen() {
@@ -367,6 +367,20 @@ function drawRivals() {
   others.forEach((p, i) => { round.rivals.children[i].querySelector('i').style.transform = `scaleX(${p.progress})`; });
 }
 
+/** The surprise BONUS splash: turning rays, falling stars and a bouncing word. */
+function drawBonus(g, now, left) {
+  g.fillStyle = '#d8433d';
+  g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6 + now / 1400;
+    poly(g, [[W / 2, H / 2], [W / 2 + Math.cos(a) * 480, H / 2 + Math.sin(a) * 480], [W / 2 + Math.cos(a + 0.26) * 480, H / 2 + Math.sin(a + 0.26) * 480]], '#e98a2e');
+  }
+  for (let i = 0; i < 16; i++) star(g, (i * 67 + 20) % W, (i * 113 + now * (0.12 + (i % 3) * 0.05)) % (H + 40) - 20, 9 + (i % 3) * 5, '#ffe27a');
+  const pop = Math.min(1, (left + 1800) / 220) * (1 + Math.sin(now / 90) * 0.04);
+  fitText(g, 'BONUS!', W / 2, H / 2 - 24, 88 * pop, W - 24, '#fff', { outline: INK });
+  text(g, 'Double points', W / 2, H / 2 + 52, 34, '#ffe27a', { outline: INK });
+}
+
 function drawRound(self, now) {
   const { canvas, r, game } = self;
   const room = self.stage.getBoundingClientRect();
@@ -385,17 +399,22 @@ function drawRound(self, now) {
   const t = self.time();
   const info = INFO[r.game];
 
+  if (t < -3000 && r.bonus) {
+    if (self.count !== 'bonus') { self.count = 'bonus'; sfx('bonus'); }
+    return drawBonus(g, now, t + 3000);
+  }
   if (t < 0) {
     const n = Math.ceil(-t / 1000);
     if (n !== self.count) { self.count = n; sfx('tick'); }
-    g.fillStyle = r.double ? '#8f2f37' : ['#2b3a80', '#2a6a55', '#7a3158', '#355c7d'][r.index % 4];
+    g.fillStyle = r.times === 3 ? '#8f2f37' : r.bonus ? '#8a5a12' : ['#2b3a80', '#2a6a55', '#7a3158', '#355c7d'][r.index % 4];
     g.fillRect(0, 0, W, H);
-    if (r.double) text(g, 'Last round, double points', W / 2, 60, 23, '#ffd84f');
+    if (r.times > 1) text(g, r.bonus ? 'Bonus, double points' : 'Last round, triple points', W / 2, 60, 23, '#ffd84f');
     text(g, info.title, W / 2, 108, 24, 'rgba(255,255,255,.75)');
     const pop = 1 + Math.max(0, (-t % 1000) / 1000 - 0.75) * 0.4; // a little beat on every second
     fitText(g, r.twist && info.twistVerb ? info.twistVerb : info.verb, W / 2, 175, 66 * pop, W - 40, CREAM);
     twoLines(g, r.twist ? info.twist : info.hint, W / 2, 246, 24, W - 40, r.twist ? '#ffd84f' : CREAM);
-    elf(g, W / 2, 400, 1.15, { color: self.color, t: now });
+    if (drawGuide(g, r.game, r.twist, 330)) elf(g, W / 2, 462, 0.68, { color: self.color, t: now });
+    else elf(g, W / 2, 414, 1.1, { color: self.color, t: now });
     text(g, String(Math.min(3, n)), W - 48, 470, 60, '#ffd84f');
     return;
   }
@@ -407,15 +426,19 @@ function drawRound(self, now) {
     if (self.pending || t >= r.duration) finishRound(self, t);
   }
   const shown = self.finished ? Math.min(t, Math.max(0, self.finished.at)) : t;
-  game.draw(g, shown);
+  game.draw(g, shown, Boolean(self.finished));
 
   if (!self.finished) {
     const left = 1 - t / r.duration;
     box(g, 0, H - 10, W, 10, 0, 'rgba(0,0,0,.35)');
     box(g, 0, H - 10, W * left, 10, 0, left < 0.3 ? '#ff6a5e' : '#ffd84f');
+    if (r.times > 1) {
+      box(g, W - 50, 6, 44, 28, 9, '#ffd84f');
+      text(g, `${r.times}×`, W - 28, 21, 19, INK);
+    }
     return;
   }
-  const age = t - self.finished.at;
+  const age = t - self.finished.at - (game.hold || 0);
   if (age < 250) return;
   const { quality } = self.finished;
   const good = quality >= 0.5;

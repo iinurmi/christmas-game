@@ -1,7 +1,7 @@
-// The 8 minigames. Each one gets the same `seed` on every phone, so everybody plays the same layout.
+// The minigames. Each one gets the same `seed` on every phone, so everybody plays the same layout.
 // A game object has: draw(g, t), quality() 0..1, and optionally update(t), down(x, y), move(x, y), up(x, y), key(dir).
 // It calls env.finish() when the player is done, env.oops() on a mistake and env.good() on a hit.
-import { W, H, COLORS, CREAM, INK, box, circle, coal, elf, fitText, gift, line, night, ornament, poly, room, star, text } from './art.js';
+import { W, H, COLORS, CREAM, INK, box, circle, coal, elf, fitText, gift, line, mark, night, ornament, poly, room, santa, star, text } from './art.js';
 
 export function seeded(seed) {
   let a = seed >>> 0;
@@ -23,6 +23,71 @@ function shuffle(list, r) {
   return a;
 }
 
+// Pictures for the "get ready" card: what to do (tick) and what to avoid (cross).
+const pair = (g, y, yes, no) => {
+  yes(g, 104, y);
+  mark(g, true, 142, y + 24, 17);
+  no(g, 246, y);
+  mark(g, false, 284, y + 24, 17);
+};
+function face(g, x, y, nice, s = 1) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  if (nice) {
+    g.beginPath();
+    g.ellipse(0, -28, 16, 5, 0, 0, Math.PI * 2);
+    g.strokeStyle = '#e7a917';
+    g.lineWidth = 4;
+    g.stroke();
+  } else {
+    poly(g, [[-20, -10], [-19, -32], [-7, -18]], '#c03a35');
+    poly(g, [[20, -10], [19, -32], [7, -18]], '#c03a35');
+  }
+  circle(g, 0, 0, 21, '#f7cda8');
+  circle(g, -7, -2, 2.6, INK);
+  circle(g, 7, -2, 2.6, INK);
+  if (!nice) { line(g, [[-13, -11], [-4, -7]], INK, 3); line(g, [[13, -11], [4, -7]], INK, 3); }
+  g.beginPath();
+  g.arc(0, 4, 8, 0.15, Math.PI - 0.15);
+  g.strokeStyle = INK;
+  g.lineWidth = 3;
+  g.stroke();
+  g.restore();
+}
+function bulb(g, x, y, dark, color) {
+  box(g, x - 8, y - 28, 16, 13, 3, '#24603f');
+  g.beginPath();
+  g.ellipse(x, y, 15, 21, 0, 0, Math.PI * 2);
+  g.fillStyle = dark ? '#2a2c42' : color;
+  g.fill();
+  if (dark) line(g, [[x - 6, y - 6], [x + 1, y + 1], [x - 3, y + 9]], '#767a9c', 2.5);
+  else circle(g, x - 5, y - 8, 4, 'rgba(255,255,255,.75)');
+}
+function arrow(g, x, y, turns, color, s = 0.6) {
+  g.save();
+  g.translate(x, y);
+  g.rotate((turns * Math.PI) / 2);
+  g.scale(s, s);
+  poly(g, [[0, -56], [46, 0], [18, 0], [18, 50], [-18, 50], [-18, 0], [-46, 0]], color);
+  g.restore();
+}
+/** Draws the picture guide, if the game has one. Returns true if it did. */
+export function drawGuide(g, id, twist, y) {
+  if (id === 'list') pair(g, y, (c, x, v) => face(c, x, v, !twist, 1.35), (c, x, v) => face(c, x, v, twist, 1.35));
+  else if (id === 'drop') pair(g, y, (c, x, v) => gift(c, x, v, 48, COLORS[0]), (c, x, v) => coal(c, x, v, 50));
+  else if (id === 'lights') pair(g, y, (c, x, v) => bulb(c, x, v, true), (c, x, v) => bulb(c, x, v, false, COLORS[3]));
+  else if (id === 'candles') {
+    const tall = twist ? [66, 46, 26] : [26, 46, 66];
+    tall.forEach((h, i) => { box(g, W / 2 - 88 + i * 68, y + 34 - h, 24, h, 5, CREAM); text(g, String(i + 1), W / 2 - 50 + i * 68, y + 20, 27, '#ffd84f'); });
+  } else if (id === 'wrap' && twist) {
+    arrow(g, 104, y, 0, '#ff6a5e');
+    text(g, 'swipe', W / 2, y, 24);
+    arrow(g, 256, y, 2, '#ffe08a');
+  } else return false;
+  return true;
+}
+
 export const INFO = {
   drop: { title: 'Present Drop', verb: 'CATCH!', hint: 'Slide the sack. Avoid the coal.', twist: 'Extra coal today!', fail: 'soot', win: 'Sack full!', lose: 'Sooty!' },
   roof: { title: 'Rooftop Stop', verb: 'STOP!', hint: 'Tap when the sleigh is over the chimney.', twist: 'The chimney moves!', fail: 'stars', win: 'Smooth landing!', lose: 'Bonk!' },
@@ -32,6 +97,12 @@ export const INFO = {
   tree: { title: 'Tree Memory', verb: 'REMEMBER!', hint: 'Look, then decorate it the same way.', twist: 'One more ornament!', fail: 'lights', win: 'Beautiful!', lose: 'Modern art!' },
   globe: { title: 'Snow Globe', verb: 'SHAKE!', hint: 'Swipe back and forth, fast.', twist: 'A heavier globe!', fail: 'snow', win: 'Blizzard!', lose: 'Snowed in!' },
   wrap: { title: 'Gift Wrap', verb: 'WRAP!', hint: 'Swipe the way the arrow points.', twist: 'RED arrows mean the opposite!', fail: 'ribbon', win: 'Wrapped!', lose: 'Self-wrapped!' },
+  board: { title: 'Cliff Hopper', verb: 'JUMP!', hint: 'Tap to jump over the cliffs.', twist: 'Wider cliffs!', fail: 'snow', win: 'Big air!', lose: 'Face-plant!' },
+  chute: { title: 'Chimney Drop', verb: 'STEER!', hint: 'Hold your finger where Santa should fly.', twist: 'Wild winds!', fail: 'stars', win: 'Down he goes!', lose: 'Wrong house!' },
+  shop: { title: 'Gift Budget', verb: 'BUY ALL!', hint: 'Get everything on the list. Find the cheap ones.', twist: 'A longer list!', fail: 'ribbon', win: 'What a bargain!', lose: 'Wallet empty!' },
+  deer: { title: 'Reindeer Rodeo', verb: 'HOLD ON!', hint: 'Tap left or right to stay upright.', twist: 'A grumpy reindeer!', fail: 'stars', win: 'Yee-ho-ho!', lose: 'Bucked off!' },
+  snowball: { title: 'Snowball Shot', verb: 'THROW!', hint: 'Tap ahead of the moving target. Hit it 4 times.', twist: 'A small, jumpy target!', fail: 'snow', win: 'Bullseye!', lose: 'Snow way!' },
+  draw: { title: 'Doodle Decoration', verb: 'LOOK!', hint: 'Remember the shape, then draw it.', twist: 'Only a quick look!', fail: 'lights', win: 'A real artist!', lose: 'Very abstract!' },
 };
 
 function drop(env, r) {
@@ -145,31 +216,15 @@ function list(env, r) {
       g.fillStyle = '#8a5a3c';
       g.fillRect(0, 0, W, H);
       box(g, 8, 14, W - 16, H - 28, 14, '#fbeccb');
-      text(g, env.twist ? 'Tap the naughty ones' : 'Tap the nice ones', W / 2, 40, 21, '#7a3b2a');
+      face(g, 108, 42, !env.twist, 0.72);
+      mark(g, true, 138, 42, 13);
+      face(g, 218, 42, env.twist, 0.72);
+      mark(g, false, 248, 42, 13);
       for (const c of cards) {
         box(g, c.x, c.y, 158, 76, 14, c.state === 'ok' ? '#9bd8b2' : c.state === 'no' ? '#eba59d' : '#fff');
-        const x = c.x + 36;
-        const y = c.y + 42;
-        if (c.nice) {
-          g.beginPath();
-          g.ellipse(x, y - 28, 16, 5, 0, 0, Math.PI * 2);
-          g.strokeStyle = '#e7a917';
-          g.lineWidth = 4;
-          g.stroke();
-        } else {
-          poly(g, [[x - 20, y - 10], [x - 19, y - 32], [x - 7, y - 18]], '#c03a35');
-          poly(g, [[x + 20, y - 10], [x + 19, y - 32], [x + 7, y - 18]], '#c03a35');
-        }
-        circle(g, x, y, 21, '#f7cda8');
-        circle(g, x - 7, y - 2, 2.6, INK);
-        circle(g, x + 7, y - 2, 2.6, INK);
-        if (!c.nice) { line(g, [[x - 13, y - 11], [x - 4, y - 7]], INK, 3); line(g, [[x + 13, y - 11], [x + 4, y - 7]], INK, 3); }
-        g.beginPath();
-        g.arc(x, y + (c.nice ? 4 : 4), 8, 0.15, Math.PI - 0.15);
-        g.strokeStyle = INK;
-        g.lineWidth = 3;
-        g.stroke();
+        face(g, c.x + 36, c.y + 42, c.nice);
         fitText(g, c.name, c.x + 108, c.y + 40, 24, 84, INK);
+        if (c.state) mark(g, c.state === 'ok', c.x + 142, c.y + 16, 12);
       }
     },
   };
@@ -429,5 +484,415 @@ function wrap(env, r) {
   };
 }
 
-const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap };
+// ---------- challenges added in 0.2.0 ----------
+function board(env, r) {
+  const AIR = 650;
+  const width = env.twist ? 400 : 300; // how long the gap lasts, in ms
+  const n = 4;
+  const first = 1500;
+  const gapEvery = (env.duration - 1000 - first) / (n - 1);
+  const gaps = Array.from({ length: n }, (_, i) => ({ at: first + i * gapEvery + (i ? (r() - 0.5) * 260 : 0), state: null, fellAt: 0 }));
+  const jumps = [];
+  const px = 0.2 * env.speed; // units per ms
+  const X = 105;
+  let cleared = 0;
+  const airborne = (t) => jumps.findLast((j) => j <= t && t < j + AIR);
+  const jump = () => {
+    const t = env.time();
+    if (airborne(t) !== undefined || gaps.some((k) => k.state === 'fell' && t - k.fellAt < 450)) return;
+    jumps.push(t);
+    env.sfx('swish');
+  };
+  return {
+    quality: () => cleared / n,
+    down: jump,
+    key: jump,
+    update(t) {
+      for (const k of gaps) {
+        if (k.state || t < k.at) continue;
+        const j = jumps.findLast((q) => q <= k.at && q + AIR > k.at);
+        const lands = j === undefined ? k.at : j + AIR;
+        if (lands < k.at + width) {
+          if (t >= lands) { k.state = 'fell'; k.fellAt = lands; env.oops(); }
+        } else if (t >= k.at + width) { k.state = 'ok'; cleared++; env.good(); }
+      }
+      env.progress(cleared / n);
+      if (gaps.every((k) => k.state) && t > gaps[n - 1].at + width + 250) env.finish();
+    },
+    draw(g, t) {
+      night(g, t, H);
+      const slope = (x) => 330 + (x - X) * 0.16;
+      for (let i = 0; i < 6; i++) {
+        const x = ((((i * 90 - t * px * 0.4) % 540) + 540) % 540) - 60;
+        poly(g, [[x, 250], [x + 26, 330 + x * 0.1], [x - 26, 330 + x * 0.1]], '#2c5a6e');
+      }
+      // Snow between the gaps
+      let from = -20;
+      const edges = gaps.map((k) => [X + (k.at - t) * px, X + (k.at + width - t) * px]).filter(([a, b]) => b > -20 && a < W + 20);
+      for (const [a, b] of [...edges, [W + 20, W + 20]]) {
+        if (a > from) {
+          poly(g, [[from, slope(from)], [a, slope(a)], [a - 12, H], [from + 12, H]], '#dfe9fb');
+          line(g, [[from, slope(from)], [a, slope(a)]], '#fff', 9);
+        }
+        from = Math.max(from, b);
+      }
+      const j = airborne(t);
+      const fell = gaps.find((k) => k.state === 'fell' && t - k.fellAt < 450);
+      const p = j === undefined ? 0 : (t - j) / AIR;
+      const y = slope(X) - Math.sin(p * Math.PI) * 105 + (fell ? (t - fell.fellAt) * 0.45 : 0);
+      g.save();
+      g.translate(X, y - 38);
+      g.rotate(fell ? (t - fell.fellAt) / 130 : 0.16 - Math.sin(p * Math.PI) * 0.35);
+      elf(g, 0, 0, 0.72, { color: env.color, mood: fell ? 'sad' : 'happy', t: 0 });
+      box(g, -44, 34, 88, 9, 5, '#ffd84f');
+      g.restore();
+      gaps.forEach((k, i) => { circle(g, W / 2 - 45 + i * 30, 44, 11, 'rgba(255,255,255,.2)'); if (k.state) mark(g, k.state === 'ok', W / 2 - 45 + i * 30, 44, 11); });
+    },
+  };
+}
+
+function chute(env, r) {
+  const target = 80 + r() * (W - 160);
+  const land = env.duration - 500;
+  const ROOF = 400;
+  const force = env.twist ? 0.00034 : 0.0002;
+  const a = r() * 6;
+  const wind = (t) => force * Math.sin(a + t / (env.twist ? 520 : 1100));
+  let x = target < W / 2 ? W - 70 : 70;
+  let v = 0;
+  let aim = null;
+  let touched = false;
+  let at = 0;
+  let q = 0;
+  let landed = null;
+  const steer = (px) => { aim = clamp(px, 20, W - 20); touched = true; };
+  return {
+    quality: () => q,
+    down: steer,
+    move: (px) => { if (aim !== null) steer(px); },
+    up: () => { aim = null; },
+    key: (d) => { if (d === 'left' || d === 'right') steer(x + (d === 'left' ? -110 : 110)); },
+    update(t) {
+      for (; at + 5 <= Math.min(t, land); at += 5) {
+        const pull = aim === null ? 0 : clamp((aim - x) * 0.000009, -0.0005, 0.0005);
+        v = (v + (pull + wind(at)) * 5) * 0.991;
+        x = clamp(x + v * 5, 24, W - 24);
+      }
+      if (landed === null && t >= land) {
+        landed = t;
+        const off = Math.abs(x - target);
+        q = !touched ? 0 : off < 13 ? 1 : clamp(1 - off / 130);
+        if (q < 0.5) env.oops();
+        env.finish();
+      }
+      if (landed === null && touched) env.progress(clamp(1 - Math.abs(x - target) / 130) * clamp(t / land) * 0.9);
+    },
+    draw(g, t) {
+      night(g, t, H);
+      poly(g, [[-20, H], [36, ROOF + 62], [W - 36, ROOF + 62], [W + 20, H]], '#7c3540');
+      box(g, 30, ROOF + 54, W - 60, 15, 8, '#fff');
+      box(g, target - 28, ROOF, 56, 58, 4, '#b4574b');
+      box(g, target - 35, ROOF - 10, 70, 16, 8, '#fff');
+      line(g, [[target, ROOF - 48], [target, ROOF - 24]], '#ffd84f', 5);
+      line(g, [[target - 9, ROOF - 33], [target, ROOF - 22], [target + 9, ROOF - 33]], '#ffd84f', 5);
+      const w = wind(t) / force;
+      const sx = w > 0 ? 24 : W - 24;
+      for (let i = 0; i < 3; i++) line(g, [[sx, 90 + i * 60], [sx + w * 60, 90 + i * 60 + Math.sin(t / 200 + i) * 4]], 'rgba(200,225,255,.55)', 4);
+      const y = 95 + (ROOF - 125) * clamp(t / land);
+      g.save();
+      g.translate(x, y);
+      g.rotate(clamp(v * 1.6, -0.4, 0.4));
+      g.beginPath();
+      g.arc(0, -30, 52, Math.PI, 0);
+      g.quadraticCurveTo(26, -42, 0, -30);
+      g.quadraticCurveTo(-26, -42, -52, -30);
+      g.fillStyle = env.color;
+      g.fill();
+      for (const k of [-50, 0, 50]) line(g, [[k, -31], [0, 12]], CREAM, 2);
+      santa(g, 0, 22, 0.62);
+      g.restore();
+    },
+  };
+}
+
+const TOYS = ['sock', 'ball', 'book', 'drum'];
+function toy(g, kind, x, y, s) {
+  if (kind === 'ball') { circle(g, x, y, s * 0.8, '#4a93e0'); line(g, [[x - s * 0.7, y], [x, y + s * 0.18], [x + s * 0.7, y]], '#fff', s * 0.22); }
+  else if (kind === 'book') { box(g, x - s * 0.65, y - s * 0.8, s * 1.3, s * 1.6, 4, '#a478dc'); g.fillStyle = '#fff'; g.fillRect(x - s * 0.5, y - s * 0.8, s * 0.13, s * 1.6); star(g, x + s * 0.18, y, s * 0.34, '#ffd84f'); }
+  else if (kind === 'drum') {
+    box(g, x - s * 0.8, y - s * 0.5, s * 1.6, s * 1.15, 6, '#e4504a');
+    line(g, [[x - s * 0.7, y + s * 0.5], [x - s * 0.35, y - s * 0.3], [x, y + s * 0.5], [x + s * 0.35, y - s * 0.3], [x + s * 0.7, y + s * 0.5]], '#ffd84f', 3);
+    g.beginPath(); g.ellipse(x, y - s * 0.5, s * 0.8, s * 0.27, 0, 0, Math.PI * 2); g.fillStyle = '#d9cdb4'; g.fill();
+  } else { line(g, [[x - s * 0.25, y - s * 0.6], [x - s * 0.25, y + s * 0.42], [x + s * 0.45, y + s * 0.5]], '#37a878', s * 0.62); line(g, [[x - s * 0.5, y - s * 0.72], [x, y - s * 0.72]], '#e9dfc8', s * 0.36); }
+}
+function shop(env, r) {
+  const n = env.twist ? 4 : 3;
+  const kinds = shuffle(TOYS, r).slice(0, n);
+  let budget = 1; // one coin to spare: only the cheapest of each kind fits
+  const goods = shuffle(kinds.flatMap((kind) => {
+    const low = 2 + Math.floor(r() * 5);
+    const mid = low + 2 + Math.floor(r() * 3);
+    budget += low;
+    return [low, mid, mid + 1 + Math.floor(r() * 4)].map((price) => ({ kind, price }));
+  }), r);
+  const rowH = env.twist ? 88 : 112;
+  goods.forEach((k, i) => { k.x = 12 + (i % 3) * 114; k.y = 142 + Math.floor(i / 3) * rowH; });
+  const basket = {};
+  const spent = () => Object.values(basket).reduce((s, k) => s + k.price, 0);
+  let wrong = 0;
+  let broke = { at: -9999 };
+  const quality = () => clamp(Object.keys(basket).length / n - wrong * 0.08);
+  return {
+    quality,
+    down(x, y) {
+      const k = goods.find((q) => x > q.x && x < q.x + 108 && y > q.y && y < q.y + rowH - 6);
+      if (!k || Object.keys(basket).length === n) return;
+      if (basket[k.kind] === k) { delete basket[k.kind]; env.sfx('swish'); return env.progress(quality()); }
+      if (spent() - (basket[k.kind]?.price || 0) + k.price > budget) { wrong++; broke = { at: env.time(), k }; env.oops(); } else { basket[k.kind] = k; env.good(); }
+      env.progress(quality());
+      if (Object.keys(basket).length === n) env.finish();
+    },
+    draw(g, t) {
+      g.fillStyle = '#6b4630';
+      g.fillRect(0, 0, W, H);
+      box(g, 10, 12, 220, 74, 12, '#fbeccb');
+      kinds.forEach((kind, i) => {
+        const x = 40 + i * (n === 4 ? 53 : 66);
+        toy(g, kind, x, 48, 20);
+        if (basket[kind]) mark(g, true, x + 15, 68, 10);
+      });
+      const tight = t - broke.at < 500;
+      box(g, 238, 12, 112, 74, 12, tight ? '#e4504a' : '#2c8a5e');
+      text(g, `${budget - spent()} €`, 294, 40, 30);
+      text(g, tight ? 'too little!' : 'left', 294, 68, 15);
+      text(g, 'Tap a gift again to put it back', W / 2, 114, 16, '#f0d9b8');
+      for (const k of goods) {
+        const mine = basket[k.kind] === k;
+        const dx = tight && broke.k === k ? Math.sin(t / 18) * 5 : 0;
+        box(g, k.x + dx, k.y, 108, rowH - 8, 12, mine ? '#9bd8b2' : CREAM);
+        toy(g, k.kind, k.x + 30 + dx, k.y + rowH / 2 - 4, 22);
+        text(g, `${k.price} €`, k.x + 78 + dx, k.y + rowH / 2 - 4, 21, INK);
+        if (mine) mark(g, true, k.x + 95, k.y + 14, 10);
+      }
+    },
+  };
+}
+
+function deer(env, r) {
+  const FREE = 1600; // an untouched rider falls before this, so doing nothing gives no points
+  const bucks = [];
+  for (let t = 900; t < env.duration; t += 600 + r() * 500) bucks.push([t, (r() < 0.5 ? -1 : 1) * (env.twist ? 0.95 : 0.55)]);
+  let lean = (r() < 0.5 ? -1 : 1) * (0.22 + r() * 0.06);
+  let spin = lean;
+  let at = 0;
+  let next = 0;
+  let fell = null;
+  let touched = false;
+  const push = (d) => { if (fell === null) { spin += d * 1.15; touched = true; env.sfx('swish'); } };
+  const quality = () => clamp(((fell ?? at) - FREE) / (env.duration - 10 - FREE));
+  return {
+    quality,
+    down: (x) => push(x < W / 2 ? -1 : 1),
+    key: (d) => { if (d === 'left') push(-1); if (d === 'right') push(1); },
+    update(t) {
+      for (; at + 5 <= t && fell === null; at += 5) {
+        if (next < bucks.length && at >= bucks[next][0]) {
+          // Never help an untouched rider back up.
+          spin += touched ? bucks[next][1] : Math.sign(lean) * Math.abs(bucks[next][1]);
+          next++;
+        }
+        spin = (spin + lean * 3.4 * 0.005) * 0.9975;
+        lean += spin * 0.005;
+        if (Math.abs(lean) > 1.05) { fell = at; env.oops(); env.finish(); }
+      }
+      env.progress(quality());
+    },
+    draw(g, t) {
+      night(g, t, 400);
+      for (let i = 0; i < 5; i++) {
+        const x = ((((i * 110 - t * 0.17) % 550) + 550) % 550) - 80;
+        poly(g, [[x, 300], [x + 34, 405], [x - 34, 405]], '#2c6e5a');
+      }
+      const last = bucks.findLast(([b]) => b <= t)?.[0] ?? -9999;
+      const hop = Math.abs(Math.sin(t / 130)) * 7 + Math.max(0, 1 - (t - last) / 260) * 20;
+      const y = 380 - hop;
+      const c = '#a86f45';
+      for (const [x, k] of [[-46, 0], [-32, 2], [36, 1], [50, 3]]) line(g, [[W / 2 + x, y + 20], [W / 2 + x + Math.sin(t / 80 + k * 1.6) * 15, 432]], '#7d4e2f', 10);
+      g.beginPath();
+      g.ellipse(W / 2, y, 74, 34, 0, 0, Math.PI * 2);
+      g.fillStyle = c;
+      g.fill();
+      line(g, [[W / 2 + 58, y - 8], [W / 2 + 86, y - 58]], c, 25);
+      g.beginPath();
+      g.ellipse(W / 2 + 102, y - 66, 29, 17, 0.25, 0, Math.PI * 2);
+      g.fillStyle = c;
+      g.fill();
+      circle(g, W / 2 + 128, y - 60, 7, INK);
+      circle(g, W / 2 + 101, y - 72, 3.5, INK);
+      for (const k of [0, 14]) line(g, [[W / 2 + 84 + k, y - 80], [W / 2 + 76 + k, y - 112], [W / 2 + 62 + k, y - 122]], '#e8cfa4', 5);
+      line(g, [[W / 2 + 77, y - 103], [W / 2 + 90, y - 120]], '#e8cfa4', 5);
+      circle(g, W / 2 - 76, y - 10, 10, CREAM);
+      box(g, W / 2 - 32, y - 40, 64, 18, 8, '#e4504a');
+      g.save();
+      g.translate(W / 2, y - 30);
+      g.rotate(lean * 1.15);
+      elf(g, 0, -34, 0.8, { color: env.color, mood: Math.abs(lean) < 0.45 ? 'happy' : 'sad', t: 0 });
+      g.restore();
+      const hot = Math.abs(lean) > 0.25;
+      for (const d of [-1, 1]) {
+        const on = hot && Math.sign(lean) === -d; // light up the side to tap
+        circle(g, W / 2 + d * 130, 478, 27, on ? '#ffd84f' : 'rgba(27,33,69,.28)');
+        poly(g, [[W / 2 + d * 143, 478], [W / 2 + d * 122, 465], [W / 2 + d * 122, 491]], on ? INK : '#fff');
+      }
+    },
+  };
+}
+
+function snowball(env, r) {
+  const need = 4;
+  const size = env.twist ? 27 : 36;
+  const FLIGHT = 420;
+  const a = r() * 6;
+  const b = r() * 6;
+  const sp = env.speed;
+  const target = (t) => [
+    W / 2 + Math.sin(a + (t / 1500) * sp) * 95 + Math.sin(b + (t / 640) * sp) * (env.twist ? 45 : 22),
+    170 + Math.sin(b + (t / 900) * sp) * (env.twist ? 75 : 30),
+  ];
+  const splats = [];
+  let ball = null;
+  let hits = 0;
+  let misses = 0;
+  const quality = () => clamp(hits / need - misses * 0.05);
+  const settle = (t) => {
+    if (!ball || t < ball.at + FLIGHT) return;
+    const [x, y] = target(ball.at + FLIGHT);
+    const hit = dist(ball.x, ball.y, x, y) < size + 10;
+    splats.push({ x: ball.x, y: ball.y, at: ball.at + FLIGHT, hit });
+    ball = null;
+    if (hit) { hits++; env.good(); } else { misses++; env.oops(); }
+    env.progress(quality());
+    if (hits === need) env.finish();
+  };
+  return {
+    quality,
+    down(x, y) {
+      const t = env.time();
+      settle(t);
+      if (ball || hits === need) return;
+      ball = { x, y: Math.min(y, 400), at: t };
+      env.sfx('swish');
+    },
+    update: settle,
+    draw(g, t) {
+      night(g, t, 420);
+      const [x, y] = target(t);
+      line(g, [[x, y + size], [x, 440]], '#7d4e2f', 8);
+      const recent = splats.findLast((s) => s.hit && t - s.at < 260);
+      circle(g, x, y, size * (recent ? 1.2 : 1), '#fff');
+      circle(g, x, y, size * 0.76, '#e4504a');
+      circle(g, x, y, size * 0.5, '#fff');
+      circle(g, x, y, size * 0.25, '#e4504a');
+      for (const s of splats) {
+        const age = t - s.at;
+        if (age > 700) continue;
+        for (let i = 0; i < 7; i++) circle(g, s.x + Math.cos(i * 0.9) * (8 + age / 14), s.y + Math.sin(i * 0.9) * (8 + age / 14) + age / 25, Math.max(1, 8 - age / 100), '#fff');
+      }
+      elf(g, W / 2, 462, 0.72, { color: env.color, mood: 'happy', t: 0 });
+      if (ball) {
+        const p = clamp((t - ball.at) / FLIGHT);
+        circle(g, W / 2 + 36 + (ball.x - W / 2 - 36) * p, 440 + (ball.y - 440) * p - Math.sin(p * Math.PI) * 60, 15 - p * 6, '#fff');
+      }
+      for (let i = 0; i < need; i++) { circle(g, W / 2 - 45 + i * 30, 34, 11, 'rgba(255,255,255,.2)'); if (i < hits) mark(g, true, W / 2 - 45 + i * 30, 34, 11); }
+    },
+  };
+}
+
+// The five decorations to draw, as outlines inside a 200 x 200 box.
+const arc = (x, y, rx, ry, a0, a1, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [x + Math.cos(a) * rx, y + Math.sin(a) * ry]; });
+export const SHAPES = {
+  star: Array.from({ length: 11 }, (_, i) => { const a = -Math.PI / 2 + (i * Math.PI) / 5; const q = i % 2 ? 44 : 104; return [100 + Math.cos(a) * q, 104 + Math.sin(a) * q]; }),
+  tree: [[100, 0], [150, 65], [125, 65], [172, 125], [140, 125], [190, 178], [115, 178], [115, 200], [85, 200], [85, 178], [10, 178], [60, 125], [28, 125], [75, 65], [50, 65], [100, 0]],
+  bell: [...arc(100, 70, 58, 66, Math.PI, 2 * Math.PI), [164, 130], [190, 164], [120, 164], ...arc(100, 166, 20, 26, 0, Math.PI, 10), [10, 164], [36, 130], [42, 70]],
+  cane: [[150, 200], [150, 60], ...arc(100, 60, 50, 56, 0, -Math.PI), [50, 88]],
+  heart: Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * Math.PI * 2; return [100 + 6 * 16 * Math.sin(a) ** 3, 88 - 6.3 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]; }),
+};
+function dots(points, gap = 5) {
+  const out = points.length ? [points[0]] : [];
+  for (let i = 1; i < points.length; i++) {
+    const [x0, y0] = points[i - 1];
+    const [x1, y1] = points[i];
+    const n = Math.max(1, Math.round(dist(x0, y0, x1, y1) / gap));
+    for (let k = 1; k <= n; k++) out.push([x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n]);
+  }
+  return out;
+}
+/** Moves and scales a drawing so its box matches 200 units. Size and place on the paper don't matter, the shape does. */
+function fit(points) {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const s = 200 / Math.max(x1 - x0, y1 - y0, 1);
+  return points.map(([x, y]) => [(x - (x0 + x1) / 2) * s, (y - (y0 + y1) / 2) * s]);
+}
+/** 0..1: how well the strokes match the shape. Checks both missing lines and extra lines. */
+export function likeness(strokes, shape) {
+  const mine = strokes.flatMap((s) => dots(s));
+  if (mine.length < 25) return 0;
+  const a = fit(mine);
+  const b = fit(dots(shape));
+  const away = (from, to) => from.reduce((sum, p) => sum + Math.min(...to.map((q) => dist(p[0], p[1], q[0], q[1]))), 0) / from.length;
+  return clamp(1 - (Math.max(away(a, b), away(b, a)) - 5) / 21);
+}
+function draw(env, r) {
+  const names = Object.keys(SHAPES);
+  const shape = SHAPES[names[Math.floor(r() * names.length)]];
+  const look = env.twist ? 1300 : 2200;
+  const strokes = [];
+  let pen = null;
+  let score = 0;
+  let dirty = false;
+  const quality = () => {
+    if (dirty) { score = likeness(strokes, shape); dirty = false; }
+    return score;
+  };
+  const place = ([x, y]) => [x * 1.25 + 55, y * 1.25 + 95];
+  return {
+    quality,
+    hold: 800, // time to compare the drawing with the original
+    down(x, y) {
+      if (env.time() < look) return;
+      if (y > 440) {
+        if (x < 130) { strokes.length = 0; score = 0; dirty = false; env.sfx('swish'); env.progress(0); } else if (strokes.length) env.finish();
+        return;
+      }
+      pen = [[x, y]];
+      strokes.push(pen);
+    },
+    move(x, y) {
+      if (!pen || strokes.reduce((n, s) => n + s.length, 0) > 500) return;
+      const [lx, ly] = pen[pen.length - 1];
+      if (dist(x, y, lx, ly) < 4) return;
+      pen.push([x, Math.min(y, 436)]);
+      dirty = true;
+    },
+    up() { if (pen) { pen = null; env.progress(quality()); } },
+    draw(g, t, over) {
+      room(g, '#40507f', '#6b4630');
+      box(g, 22, 62, W - 44, 372, 12, '#fffaf0');
+      const looking = t < look;
+      if (looking || over) line(g, shape.map(place), looking ? '#e4504a' : 'rgba(228,80,74,.45)', looking ? 8 : 13);
+      for (const s of strokes) line(g, s.length > 1 ? s : [s[0], s[0]], INK, 7);
+      if (over) return text(g, `${Math.round(quality() * 100)} % alike`, W / 2, 36, 27, '#ffd84f');
+      text(g, looking ? 'Look carefully…' : 'Now draw it!', W / 2, 36, 27, looking ? CREAM : '#ffd84f');
+      if (looking) return box(g, 80, 462, 200 * (1 - t / look), 9, 4, '#ffd84f');
+      box(g, 22, 446, 100, 52, 12, 'rgba(255,255,255,.2)');
+      text(g, 'Clear', 72, 472, 21);
+      box(g, 134, 446, 204, 52, 12, strokes.length ? '#37a878' : 'rgba(255,255,255,.12)');
+      text(g, 'Done', 236, 472, 24, strokes.length ? '#fff' : 'rgba(255,255,255,.5)');
+    },
+  };
+}
+
+const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw };
 export const makeGame = (id, env) => MAKERS[id](env, seeded(env.seed));

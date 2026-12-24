@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.0 (2026-12-24)
+- **6 new challenges** (14 in total): Cliff Hopper, Chimney Drop, Gift Budget, Reindeer Rodeo, Snowball Shot and Doodle Decoration.
+- Each game now picks 10 different challenges at random. Trickier versions come in the second half.
+- **Bonus round:** one surprise round in the middle (4 to 7) gives double points, with its own animation. The last round now gives triple points.
+- **Clearer instructions:** pictures with a green tick or a red cross show what to tap and what to avoid, also on each card in Nice List.
+- The scoreboard shows for 2.5 seconds instead of 4.2.
+- **⚠️ Deploy:** the normal update command. Players with the page open should reload it.
+
 ## 0.1.0 (2026-12-24)
 - First version: rooms with 4-letter codes, 1 to 6 players, 8 minigames, 10 rounds, scoring, awards, original music and sound effects.
 - Live updates are never compressed by Caddy, so they arrive at once.

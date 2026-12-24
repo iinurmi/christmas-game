@@ -22,6 +22,12 @@ export const GAMES = {
   tree: { ms: 8500, minMs: 1200, timed: true },
   globe: { ms: 6500, minMs: 500, timed: true },
   wrap: { ms: 8000, minMs: 600, timed: true },
+  board: { ms: 8000, minMs: 3000, timed: false },
+  chute: { ms: 7000, minMs: 2500, timed: false },
+  shop: { ms: 10000, minMs: 500, timed: true },
+  deer: { ms: 8000, minMs: 3000, timed: false },
+  snowball: { ms: 9000, minMs: 1500, timed: true },
+  draw: { ms: 10500, minMs: 1500, timed: false },
 };
 
 export function cleanName(input) {
@@ -48,14 +54,15 @@ function shuffle(list, rand) {
   return a;
 }
 
-/** All 8 minigames in random order, then 2 of them again with a twist. The last round counts double. */
+/** 10 different challenges out of all of them. The trickier version (twist) is used in the second half.
+ * One surprise bonus round in the middle (4-7) gives double points, and the last round gives triple. */
 export function buildRounds(rand = Math.random) {
-  const first = shuffle(Object.keys(GAMES), rand);
-  const again = shuffle(first.slice(0, -1), rand).slice(0, ROUNDS - first.length);
-  return [...first, ...again].map((game, i) => ({
+  const bonus = 3 + Math.floor(rand() * 4);
+  return shuffle(Object.keys(GAMES), rand).slice(0, ROUNDS).map((game, i) => ({
     game,
-    twist: i >= first.length,
-    double: i === ROUNDS - 1,
+    twist: i >= ROUNDS / 2,
+    bonus: i === bonus,
+    times: i === bonus ? 2 : i === ROUNDS - 1 ? 3 : 1, // points are multiplied by this
     seed: Math.floor(rand() * 2 ** 31),
     speed: Number((1 + i * 0.05).toFixed(2)),
     duration: Math.round(GAMES[game].ms / (1 + i * 0.03)),
@@ -73,12 +80,12 @@ export function checkResult(round, body, elapsedMs) {
   return { quality, timeMs: Math.min(timeMs, round.duration), oops: Math.min(99, Math.floor(oops)) };
 }
 
-/** 0-100 points: 80 for how well, 20 for how fast. Double in the last round. */
+/** 0-100 points: 80 for how well, 20 for how fast. Then multiplied in the bonus and last rounds. */
 export function scoreResult(round, r) {
   if (!r) return 0;
   const speed = GAMES[round.game].timed ? 1 - r.timeMs / round.duration : r.quality;
   const points = Math.round(80 * r.quality + 20 * r.quality * Math.max(0, speed));
-  return points * (round.double ? 2 : 1);
+  return points * round.times;
 }
 
 export const ranking = (players) => [...players].sort((a, b) => b.score - a.score || b.wins - a.wins || a.joined - b.joined);

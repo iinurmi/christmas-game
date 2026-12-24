@@ -120,6 +120,7 @@ const SFX = {
   swish: () => hiss(ac.currentTime, 0.12, 0.12, 2500),
   win: () => run([72, 76, 79, 84], 0.08, { vol: 0.25 }),
   fail: () => run([64, 61, 58, 52], 0.13, { type: 'sawtooth', vol: 0.09, len: 0.2 }),
+  bonus: () => run([79, 84, 88, 91, 88, 91, 96], 0.09, { type: 'square', vol: 0.09, len: 0.22 }),
   finale: () => run([67, 72, 76, 79, 76, 79, 84, 88], 0.11, { vol: 0.28, len: 0.35 }),
 };
 export function sfx(name) {

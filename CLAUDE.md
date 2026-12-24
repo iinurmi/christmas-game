@@ -6,11 +6,11 @@ It is an original game. Keep names, characters, art, minigames and music our own
 
 ## Where things are
 - `src/logic.js`: rules (minigame list, round order, scoring, awards, limits on impossible results). `src/rooms.js`: rooms and round timing, in memory. `src/app.js`: HTTP, security headers, rate limits, live event stream.
-- `public/games.js`: the 8 minigames. `public/art.js`: drawing. `public/audio.js`: music and sounds. `public/app.js`: screens, connection, minigame runner.
+- `public/games.js`: the minigames. `public/art.js`: drawing. `public/audio.js`: music and sounds. `public/app.js`: screens, connection, minigame runner.
 - Node.js 24, **zero npm dependencies**, no build step.
 
 ## Adding or changing a minigame
-1. Add it to `GAMES` in `src/logic.js` and to `INFO` and `MAKERS` in `public/games.js`. `buildRounds` always plays every game once, then fills up to `ROUNDS`.
+1. Add it to `GAMES` in `src/logic.js` and to `INFO` and `MAKERS` in `public/games.js`. `buildRounds` picks 10 of them at random, uses the `twist` version in the second half, and adds the bonus (2x) and last-round (3x) multipliers. If there is something to tap and something to avoid, add a picture guide in `drawGuide`.
 2. Use only the seeded random `r()` for layout, so every phone gets the same one.
 3. `quality()` must stay between 0 and 1, and be 0 if the player does nothing.
 

@@ -2,26 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAMES, buildRounds, checkResult, cleanName, giveAwards, ranking, scoreResult, uniqueName } from '../src/logic.js';
 
-test('a game has 10 rounds: all 8 minigames, then 2 different repeats with a twist, last one double', () => {
-  for (let i = 0; i < 200; i++) {
+test('a game has 10 different challenges, one bonus in the middle, and a triple last round', () => {
+  const seen = new Set();
+  const bonusAt = new Set();
+  for (let i = 0; i < 500; i++) {
     const r = buildRounds();
     assert.equal(r.length, 10);
-    assert.equal(new Set(r.slice(0, 8).map((x) => x.game)).size, 8);
-    assert.notEqual(r[8].game, r[9].game);
-    assert.notEqual(r[7].game, r[8].game);
-    assert.deepEqual(r.map((x) => x.twist), [...Array(8).fill(false), true, true]);
-    assert.deepEqual(r.map((x) => x.double), [...Array(9).fill(false), true]);
+    assert.equal(new Set(r.map((x) => x.game)).size, 10);
+    r.forEach((x) => seen.add(x.game));
+    assert.deepEqual(r.map((x) => x.twist), [...Array(5).fill(false), ...Array(5).fill(true)], 'trickier versions later');
+    const at = r.findIndex((x) => x.bonus);
+    bonusAt.add(at);
+    assert.deepEqual(r.map((x) => x.times), r.map((_, k) => (k === at ? 2 : k === 9 ? 3 : 1)));
     assert.ok(r[9].speed > r[0].speed);
-    assert.ok(r.every((x) => x.duration >= 5000 && x.duration <= 8500));
+    assert.ok(r.every((x) => x.duration >= 5000 && x.duration <= 10500));
+    assert.ok(r.every((x) => GAMES[x.game].minMs < x.duration * 0.55));
   }
+  assert.equal(seen.size, Object.keys(GAMES).length, 'every challenge gets played');
+  assert.deepEqual([...bonusAt].sort(), [3, 4, 5, 6]);
 });
 
-test('scoring: 80 for quality, 20 for speed, double in the last round', () => {
-  const r = { game: 'wrap', duration: 8000, double: false };
+test('scoring: 80 for quality, 20 for speed, multiplied in special rounds', () => {
+  const r = { game: 'wrap', duration: 8000, times: 1 };
   assert.equal(scoreResult(r, { quality: 1, timeMs: 0 }), 100);
   assert.equal(scoreResult(r, { quality: 1, timeMs: 8000 }), 80);
   assert.equal(scoreResult(r, { quality: 0.5, timeMs: 4000 }), 45);
-  assert.equal(scoreResult({ ...r, double: true }, { quality: 1, timeMs: 0 }), 200);
+  assert.equal(scoreResult({ ...r, times: 3 }, { quality: 1, timeMs: 0 }), 300);
   assert.equal(scoreResult(r, null), 0);
   assert.equal(scoreResult({ ...r, game: 'drop' }, { quality: 1, timeMs: 8000 }), 100, 'Present Drop lasts the whole round, so speed does not count');
 });
