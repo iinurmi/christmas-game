@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Front page:** creating a room and joining one are now clearly separate. The room code sits in its own box with Join.
 - **6 new challenges** (20 in total): Goat Dentist, Ham Guard, Sprout Tennis, Gingerbread Hockey, Candy Cruncher and Christmas Traffic.
 - **Random characters:** everyone in a room gets a different one of 10, such as Porridge Head, Turbo Granny or Sauna Boss. You play as it in the minigames that show your elf, also as the big face in Candy Cruncher.
 - **Up to 10 players in a room** (was 6), with 4 new elf colours and 4 new awards.

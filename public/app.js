@@ -187,16 +187,18 @@ function startScreen() {
     }
     busy = false;
   };
-  const join = h('button', { type: 'button', class: linked ? 'main' : '', onclick: () => go('join') }, 'Join');
+  // Two separate choices. Someone who opened an invite link sees joining first.
+  const create = h('button', { type: 'button', class: linked ? '' : 'main', onclick: () => go('create') }, 'Create a new room');
+  const join = h('div', { class: 'panel' },
+    h('label', { for: 'code' }, 'Room code'),
+    h('div', { class: 'row' }, code, h('button', { type: 'button', class: 'main', onclick: () => go('join') }, 'Join')));
   show('',
     elfCanvas(150, { color: COLORS[0], character: Math.floor(Math.random() * CHARACTERS.length) }, 'hero'),
     h('h1', {}, 'Tonttu Rush'),
     h('p', { class: 'lead' }, 'Ten frantic Christmas jobs. One best elf.'),
     old && !seat ? h('div', { class: 'stack' }, h('button', { type: 'button', class: 'main', onclick: () => takeSeat(old, old.name) }, `Back to room ${old.code}`)) : null,
     h('label', { for: 'name' }, 'Nickname'), name,
-    h('label', { for: 'code' }, 'Room code'),
-    h('div', { class: 'row' }, code, join),
-    h('div', { class: 'stack' }, h('button', { type: 'button', class: linked ? '' : 'main', onclick: () => go('create') }, 'Create a new room')));
+    h('div', { class: 'stack choices' }, linked ? [join, create] : [create, join]));
   code.addEventListener('keydown', (e) => { if (e.key === 'Enter') go('join'); });
 }
 
