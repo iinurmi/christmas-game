@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 0.2.2 (2026-12-24)
+- Nice List uses new names: each round picks 10 of 14 at random.
+
 ## 0.2.1 (2026-12-24)
 - **Simpler info screens:** one big word and a few small words at most. A picture appears only where there is something to avoid or a rule to get.
 - **Snow Globe says "SWIPE! with your finger"** and shows a moving finger, so nobody shakes their phone.

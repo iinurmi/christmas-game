@@ -1,7 +1,7 @@
 // Plays the real minigame code without a screen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INFO, SHAPES, cardText, drawGuide, likeness, makeGame, seeded } from '../public/games.js';
+import { INFO, NAMES, SHAPES, cardText, drawGuide, likeness, makeGame, seeded } from '../public/games.js';
 import { GAMES } from '../src/logic.js';
 
 // A stand-in canvas that accepts every drawing command.
@@ -212,4 +212,22 @@ test('draw: good copies score high, wrong shapes and scribbles score low', () =>
     assert.ok(table[name].bestWrong < table[name].shaky - 0.1, `${name} ${JSON.stringify(table[name])}`);
   }
   console.log(JSON.stringify(table));
+});
+
+test('list: 10 different names per round, and everyone gets a turn at nice and naughty', () => {
+  const nice = new Set();
+  const naughty = new Set();
+  for (let seed = 1; seed <= 200; seed++) {
+    const shown = [];
+    const pen = new Proxy({}, { get: (_, k) => (k === 'fillText' ? (x) => { if (NAMES.includes(x)) shown.push(x); } : k === 'measureText' ? () => ({ width: 50 }) : () => {}), set: () => true });
+    setup('list', seed, false).game.draw(pen, 0);
+    assert.equal(new Set(shown).size, 10);
+    shown.forEach((name, i) => {
+      const s = setup('list', seed, false);
+      s.game.down(60 + (i % 2) * 166, 100 + Math.floor(i / 2) * 86);
+      (s.log.oops ? naughty : nice).add(name);
+    });
+  }
+  assert.equal(nice.size, NAMES.length);
+  assert.equal(naughty.size, NAMES.length);
 });

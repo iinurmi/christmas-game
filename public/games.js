@@ -264,7 +264,8 @@ function roof(env, r) {
   };
 }
 
-const NAMES = ['Aino', 'Eetu', 'Lumi', 'Otso', 'Pihla', 'Veikko', 'Saga', 'Milo', 'Lotte', 'Daan', 'Fien', 'Jules', 'Onni', 'Noor', 'Sanna', 'Bram'];
+// Each round picks 10 of these at random, and who is nice or naughty is random too.
+export const NAMES = ['Iiro', 'Aura', 'Pessi', 'Tove', 'Eino', 'Atte', 'Alma', 'Iisa', 'Tuomo', 'Janika', 'Markus', 'Elina', 'Hakki', 'Jari'];
 function list(env, r) {
   const names = shuffle(NAMES, r).slice(0, 10);
   const nice = shuffle([1, 1, 1, 1, 1, 0, 0, 0, 0, 0], r);
