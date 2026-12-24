@@ -1,7 +1,7 @@
 // Screens, the live connection and the minigame runner.
-import { COLORS, CREAM, H, INK, W, box, elf, fitText, poly, star, text, twoLines } from './art.js';
+import { COLORS, CREAM, H, INK, W, box, elf, fitText, poly, star, text } from './art.js';
 import { isSoundOn, setMusic, setSound, setTempo, sfx, unlock } from './audio.js';
-import { INFO, drawGuide, makeGame } from './games.js';
+import { INFO, cardText, drawGuide, makeGame } from './games.js';
 
 const main = document.getElementById('main');
 const $ = (id) => document.getElementById(id);
@@ -300,7 +300,7 @@ let round = null;
 
 function beginRound(key, me) {
   const r = state.round;
-  const canvas = h('canvas', { 'aria-label': `${INFO[r.game].title}. ${INFO[r.game].hint}` });
+  const canvas = h('canvas', { 'aria-label': `${INFO[r.game].title}. ${cardText(r.game, r.twist).verb} ${cardText(r.game, r.twist).line}` });
   const rivals = h('div', { class: 'rivals' });
   const stage = h('div', { id: 'stage' }, canvas);
   show(`Round ${r.index + 1} of ${r.total}`, rivals, stage);
@@ -408,13 +408,23 @@ function drawRound(self, now) {
     if (n !== self.count) { self.count = n; sfx('tick'); }
     g.fillStyle = r.times === 3 ? '#8f2f37' : r.bonus ? '#8a5a12' : ['#2b3a80', '#2a6a55', '#7a3158', '#355c7d'][r.index % 4];
     g.fillRect(0, 0, W, H);
-    if (r.times > 1) text(g, r.bonus ? 'Bonus, double points' : 'Last round, triple points', W / 2, 60, 23, '#ffd84f');
-    text(g, info.title, W / 2, 108, 24, 'rgba(255,255,255,.75)');
+    const card = cardText(r.game, r.twist, r.seenOther);
+    if (r.times > 1) text(g, `${r.times}× points`, W / 2, 40, 24, '#ffd84f');
     const pop = 1 + Math.max(0, (-t % 1000) / 1000 - 0.75) * 0.4; // a little beat on every second
-    fitText(g, r.twist && info.twistVerb ? info.twistVerb : info.verb, W / 2, 175, 66 * pop, W - 40, CREAM);
-    twoLines(g, r.twist ? info.twist : info.hint, W / 2, 246, 24, W - 40, r.twist ? '#ffd84f' : CREAM);
-    if (drawGuide(g, r.game, r.twist, 330)) elf(g, W / 2, 462, 0.68, { color: self.color, t: now });
-    else elf(g, W / 2, 414, 1.1, { color: self.color, t: now });
+    const picture = drawGuide(g, r.game, r.twist, 326, now);
+    const top = picture ? 112 : 142;
+    fitText(g, card.verb, W / 2, top, 76 * pop, W - 36, CREAM);
+    if (card.line) fitText(g, card.line, W / 2, top + 64, 32, W - 40, CREAM);
+    if (card.note) {
+      g.save();
+      g.translate(W / 2, top + (card.line ? 112 : 72));
+      g.rotate(-0.04);
+      box(g, -92, -20, 184, 40, 20, '#ffd84f');
+      fitText(g, card.note, 0, 1, 24, 164, INK);
+      g.restore();
+    }
+    if (picture) elf(g, 60, 464, 0.62, { color: self.color, t: now });
+    else elf(g, W / 2, 414, 1.15, { color: self.color, t: now });
     text(g, String(Math.min(3, n)), W - 48, 470, 60, '#ffd84f');
     return;
   }

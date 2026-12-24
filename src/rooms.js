@@ -36,7 +36,7 @@ export function createRooms(options = {}) {
       host: room.host,
       endsAt: room.endsAt,
       round: r && room.phase !== 'lobby'
-        ? { index: room.index, total: room.rounds.length, ...r, startAt: room.startAt }
+        ? { index: room.index, total: room.rounds.length, ...r, startAt: room.startAt, seenOther: me.seenOther }
         : null,
       awards: room.phase === 'final' ? room.awards : null,
       players: room.players.map((p) => ({
@@ -75,7 +75,13 @@ export function createRooms(options = {}) {
     room.startAt = Date.now() + intro;
     room.endsAt = room.startAt + r.duration;
     room.closing = false;
-    for (const p of room.players) Object.assign(p, { result: null, progress: 0, points: 0 });
+    for (const p of room.players) {
+      Object.assign(p, { result: null, progress: 0, points: 0 });
+      if (p.waiting) continue;
+      // The card mentions what changed only if this player has seen the other version in this room.
+      p.seenOther = p.seen[r.game] !== undefined && p.seen[r.game] !== r.twist;
+      p.seen[r.game] = r.twist;
+    }
     later(room, intro + r.duration + t.graceMs, () => endRound(room));
     broadcast(room);
   }
@@ -153,7 +159,7 @@ export function createRooms(options = {}) {
       color: [0, 1, 2, 3, 4, 5].find((c) => !used.includes(c)),
       joined: ++room.joins, waiting: room.phase === 'play' || room.phase === 'scores',
       score: 0, wins: 0, points: 0, progress: 0, result: null, send: null, close: null, goneTimer: null,
-      stats: { oops: 0, fast: 0, perfect: 0, best: 0 },
+      stats: { oops: 0, fast: 0, perfect: 0, best: 0 }, seen: {}, seenOther: false,
     };
     room.players.push(player);
     // Someone who joins but never connects doesn't keep the place.

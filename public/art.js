@@ -49,18 +49,6 @@ export function fitText(g, str, x, y, size, width, color, opts) {
   text(g, str, x, y, w > width ? (size * width) / w : size, color, opts);
 }
 
-/** Text on one or two lines, split at the most even space. */
-export function twoLines(g, str, x, y, size, width, color) {
-  g.font = `800 ${size}px ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif`;
-  if (g.measureText(str).width <= width) return text(g, str, x, y, size, color);
-  const words = str.split(' ');
-  let cut = 1;
-  const uneven = (i) => Math.abs(words.slice(0, i).join(' ').length - words.slice(i).join(' ').length);
-  for (let i = 2; i < words.length; i++) if (uneven(i) < uneven(cut)) cut = i;
-  fitText(g, words.slice(0, cut).join(' '), x, y - size * 0.6, size, width, color);
-  fitText(g, words.slice(cut).join(' '), x, y + size * 0.6, size, width, color);
-}
-
 export function night(g, t, ground = 440) {
   const sky = g.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, '#171d47');

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.2.1 (2026-12-24)
+- **Simpler info screens:** one big word and a few small words at most. A picture appears only where there is something to avoid or a rule to get.
+- **Snow Globe says "SWIPE! with your finger"** and shows a moving finger, so nobody shakes their phone.
+- **Cliff Hopper is faster:** quicker riding, shorter jumps and 6 cliffs instead of 4.
+- What changed in a harder version ("Wider!") is only mentioned to players who have already played the other version in the same room.
+- **⚠️ Deploy:** the normal update command. Players with the page open should reload it.
+
 ## 0.2.0 (2026-12-24)
 - **6 new challenges** (14 in total): Cliff Hopper, Chimney Drop, Gift Budget, Reindeer Rodeo, Snowball Shot and Doodle Decoration.
 - Each game now picks 10 different challenges at random. Trickier versions come in the second half.

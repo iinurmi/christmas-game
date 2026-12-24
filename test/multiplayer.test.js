@@ -76,3 +76,29 @@ test('empty rooms are deleted, and the number of rooms is limited', async () => 
   assert.equal(s.app.rooms.size(), 0);
   await s.stop();
 });
+
+test('each player is told about a changed version only after playing the other one', async () => {
+  const s = await startApp({ rooms: { ...FAST, countdownMs: 15, graceMs: 15, scoresMs: 10, durationScale: 0.002 } });
+  const a = await s.player('A');
+  await a.post('start');
+  await a.until((x) => x.phase === 'final');
+  const b = await s.player('B', a.code);
+  for (let game = 2; game <= 4; game++) {
+    assert.equal((await a.post('start')).status, 200);
+    await a.until((x) => x.phase === 'final' && x.gameNo === game);
+  }
+  await b.until((x) => x.phase === 'final' && x.gameNo === 4);
+  let told = 0;
+  for (const [p, first] of [[a, 1], [b, 2]]) {
+    const seen = {};
+    const rounds = new Map(p.states.filter((x) => x.phase === 'play').map((x) => [`${x.gameNo}:${x.round.index}`, x]));
+    for (const { round: r, gameNo } of rounds.values()) {
+      assert.equal(r.seenOther, seen[r.game] !== undefined && seen[r.game] !== r.twist);
+      if (gameNo === first) assert.equal(r.seenOther, false);
+      if (r.seenOther) told++;
+      seen[r.game] = r.twist;
+    }
+  }
+  assert.ok(told > 0);
+  await s.stop();
+});

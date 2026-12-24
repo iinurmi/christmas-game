@@ -25,10 +25,10 @@ function shuffle(list, r) {
 
 // Pictures for the "get ready" card: what to do (tick) and what to avoid (cross).
 const pair = (g, y, yes, no) => {
-  yes(g, 104, y);
-  mark(g, true, 142, y + 24, 17);
-  no(g, 246, y);
-  mark(g, false, 284, y + 24, 17);
+  yes(g, 100, y);
+  mark(g, true, 146, y + 36, 20);
+  no(g, 244, y);
+  mark(g, false, 290, y + 36, 20);
 };
 function face(g, x, y, nice, s = 1) {
   g.save();
@@ -72,38 +72,108 @@ function arrow(g, x, y, turns, color, s = 0.6) {
   poly(g, [[0, -56], [46, 0], [18, 0], [18, 50], [-18, 50], [-18, 0], [-46, 0]], color);
   g.restore();
 }
-/** Draws the picture guide, if the game has one. Returns true if it did. */
-export function drawGuide(g, id, twist, y) {
-  if (id === 'list') pair(g, y, (c, x, v) => face(c, x, v, !twist, 1.35), (c, x, v) => face(c, x, v, twist, 1.35));
-  else if (id === 'drop') pair(g, y, (c, x, v) => gift(c, x, v, 48, COLORS[0]), (c, x, v) => coal(c, x, v, 50));
-  else if (id === 'lights') pair(g, y, (c, x, v) => bulb(c, x, v, true), (c, x, v) => bulb(c, x, v, false, COLORS[3]));
-  else if (id === 'candles') {
-    const tall = twist ? [66, 46, 26] : [26, 46, 66];
-    tall.forEach((h, i) => { box(g, W / 2 - 88 + i * 68, y + 34 - h, 24, h, 5, CREAM); text(g, String(i + 1), W / 2 - 50 + i * 68, y + 20, 27, '#ffd84f'); });
-  } else if (id === 'wrap' && twist) {
-    arrow(g, 104, y, 0, '#ff6a5e');
-    text(g, 'swipe', W / 2, y, 24);
-    arrow(g, 256, y, 2, '#ffe08a');
-  } else return false;
-  return true;
-}
-
-export const INFO = {
-  drop: { title: 'Present Drop', verb: 'CATCH!', hint: 'Slide the sack. Avoid the coal.', twist: 'Extra coal today!', fail: 'soot', win: 'Sack full!', lose: 'Sooty!' },
-  roof: { title: 'Rooftop Stop', verb: 'STOP!', hint: 'Tap when the sleigh is over the chimney.', twist: 'The chimney moves!', fail: 'stars', win: 'Smooth landing!', lose: 'Bonk!' },
-  list: { title: 'Nice List', verb: 'TAP THE NICE!', hint: 'Halos are nice. Horns are naughty.', twist: 'This time, tap the NAUGHTY!', twistVerb: 'TAP THE NAUGHTY!', fail: 'soot', win: 'Checked twice!', lose: 'Paperwork!' },
-  lights: { title: 'Light Fixer', verb: 'FIX!', hint: 'Tap the dark bulbs.', twist: 'More broken bulbs!', fail: 'lights', win: 'All aglow!', lose: 'Tangled!' },
-  candles: { title: 'Candle Order', verb: 'LIGHT!', hint: 'Tap from shortest to tallest.', twist: 'Now from TALLEST to shortest!', fail: 'soot', win: 'So cosy!', lose: 'Pffft!' },
-  tree: { title: 'Tree Memory', verb: 'REMEMBER!', hint: 'Look, then decorate it the same way.', twist: 'One more ornament!', fail: 'lights', win: 'Beautiful!', lose: 'Modern art!' },
-  globe: { title: 'Snow Globe', verb: 'SHAKE!', hint: 'Swipe back and forth, fast.', twist: 'A heavier globe!', fail: 'snow', win: 'Blizzard!', lose: 'Snowed in!' },
-  wrap: { title: 'Gift Wrap', verb: 'WRAP!', hint: 'Swipe the way the arrow points.', twist: 'RED arrows mean the opposite!', fail: 'ribbon', win: 'Wrapped!', lose: 'Self-wrapped!' },
-  board: { title: 'Cliff Hopper', verb: 'JUMP!', hint: 'Tap to jump over the cliffs.', twist: 'Wider cliffs!', fail: 'snow', win: 'Big air!', lose: 'Face-plant!' },
-  chute: { title: 'Chimney Drop', verb: 'STEER!', hint: 'Hold your finger where Santa should fly.', twist: 'Wild winds!', fail: 'stars', win: 'Down he goes!', lose: 'Wrong house!' },
-  shop: { title: 'Gift Budget', verb: 'BUY ALL!', hint: 'Get everything on the list. Find the cheap ones.', twist: 'A longer list!', fail: 'ribbon', win: 'What a bargain!', lose: 'Wallet empty!' },
-  deer: { title: 'Reindeer Rodeo', verb: 'HOLD ON!', hint: 'Tap left or right to stay upright.', twist: 'A grumpy reindeer!', fail: 'stars', win: 'Yee-ho-ho!', lose: 'Bucked off!' },
-  snowball: { title: 'Snowball Shot', verb: 'THROW!', hint: 'Tap ahead of the moving target. Hit it 4 times.', twist: 'A small, jumpy target!', fail: 'snow', win: 'Bullseye!', lose: 'Snow way!' },
-  draw: { title: 'Doodle Decoration', verb: 'LOOK!', hint: 'Remember the shape, then draw it.', twist: 'Only a quick look!', fail: 'lights', win: 'A real artist!', lose: 'Very abstract!' },
+/** Pictures for the "get ready" card, only where there is something to avoid or a rule to get.
+ * Obvious challenges have none: the big word is enough. Centred on (180, y), about 130 high. */
+const GUIDES = {
+  drop: (g, y) => pair(g, y, (c, x, v) => gift(c, x, v, 58, COLORS[0]), (c, x, v) => coal(c, x, v, 58)),
+  list: (g, y, twist) => pair(g, y, (c, x, v) => face(c, x, v, !twist, 1.6), (c, x, v) => face(c, x, v, twist, 1.6)),
+  lights: (g, y) => pair(g, y, (c, x, v) => big(c, x, v, 1.7, () => bulb(c, 0, 0, true)), (c, x, v) => big(c, x, v, 1.7, () => bulb(c, 0, 0, false, COLORS[3]))),
+  shop: (g, y) => pair(g, y, (c, x, v) => { toy(c, 'ball', x, v - 14, 32); text(c, '2 €', x, v + 34, 25); }, (c, x, v) => { toy(c, 'ball', x, v - 14, 32); text(c, '9 €', x, v + 34, 25); }),
+  candles(g, y, twist, t) {
+    const step = Math.floor((t % 2400) / 600); // they light up in the right order
+    (twist ? [104, 72, 40] : [40, 72, 104]).forEach((h, i) => {
+      const x = W / 2 - 84 + i * 84;
+      const top = y + 56 - h;
+      box(g, x - 17, top, 34, h, 6, CREAM);
+      if (i < step) poly(g, [[x, top - 30], [x + 9, top - 10], [x, top - 2], [x - 9, top - 10]], '#ffae2e');
+      text(g, String(i + 1), x, y + 34, 26, INK);
+    });
+  },
+  globe(g, y, twist, t) { // without this, people shake their phone
+    const s = Math.sin(t / 150);
+    g.save();
+    g.translate(W / 2 + s * 8, y);
+    g.rotate(s * 0.12);
+    circle(g, 0, -12, 54, '#bfe2f5');
+    circle(g, 0, -12, 49, '#2b4175');
+    for (let i = 0; i < 16; i++) circle(g, Math.cos(i * 2.4 + t / 260) * (10 + i * 2), -12 + Math.sin(i * 1.9 + t / 210) * (10 + i * 2), 3, '#fff');
+    poly(g, [[-36, 35], [36, 35], [46, 60], [-46, 60]], '#e4504a');
+    g.restore();
+    swipeHint(g, y - 8, 78, t);
+  },
+  wrap(g, y, twist, t) {
+    const one = (x, color, opposite) => {
+      const p = (t % 1200) / 1200;
+      const dir = opposite ? -1 : 1;
+      arrow(g, x, y, 1, color, 0.85);
+      finger(g, x + dir * (-34 + 68 * Math.min(1, p * 1.4)), y + 30, true);
+    };
+    if (!twist) return false; // following the arrow is obvious
+    one(W / 2 - 80, '#ffe08a', false);
+    one(W / 2 + 80, '#ff6a5e', true);
+  },
 };
+function big(g, x, y, s, fn) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  fn();
+  g.restore();
+}
+/** A finger rubbing left and right along a double arrow. */
+function swipeHint(g, y, reach, t) {
+  const x0 = W / 2 - reach - 26;
+  const x1 = W / 2 + reach + 26;
+  line(g, [[x0, y], [x1, y]], '#ffd84f', 6);
+  line(g, [[x0 + 13, y - 12], [x0, y], [x0 + 13, y + 12]], '#ffd84f', 6);
+  line(g, [[x1 - 13, y - 12], [x1, y], [x1 - 13, y + 12]], '#ffd84f', 6);
+  finger(g, W / 2 + Math.sin(t / 150) * reach, y, true);
+}
+/** A mitten pointing at (x, y), with a ring around the tip while it presses. */
+function finger(g, x, y, press) {
+  if (press) {
+    g.beginPath();
+    g.arc(x, y, 17, 0, Math.PI * 2);
+    g.strokeStyle = '#ffd84f';
+    g.lineWidth = 4;
+    g.stroke();
+  }
+  const d = press ? 0 : 9;
+  g.save();
+  g.translate(x + d, y + d);
+  g.rotate(-0.5);
+  box(g, -8, -3, 16, 34, 8, INK);
+  box(g, -15, 16, 33, 28, 11, INK);
+  box(g, -5, 0, 10, 30, 5, '#fff');
+  box(g, -12, 19, 27, 22, 8, '#fff');
+  g.restore();
+}
+/** Returns false if this challenge has no picture. */
+export const drawGuide = (g, id, twist, y, t = 0) => (GUIDES[id] ? GUIDES[id](g, y, twist, t) !== false : false);
+
+// The card reads as "CATCH! the presents". `twistLine` replaces `line` only when the rule itself is different.
+// `change` (or `back`, for returning to the first version) shows only to players who have seen the other version.
+export const INFO = {
+  drop: { title: 'Present Drop', verb: 'CATCH!', line: 'the presents', change: 'More coal!', fail: 'soot', win: 'Sack full!', lose: 'Sooty!' },
+  roof: { title: 'Rooftop Stop', verb: 'STOP!', line: 'on the chimney', change: 'It moves!', fail: 'stars', win: 'Smooth landing!', lose: 'Bonk!' },
+  list: { title: 'Nice List', verb: 'TAP!', line: 'the nice ones', twistLine: 'the naughty ones', change: 'Switched!', back: 'Switched!', fail: 'soot', win: 'Checked twice!', lose: 'Paperwork!' },
+  lights: { title: 'Light Fixer', verb: 'FIX!', line: 'the dark bulbs', change: 'More to fix!', fail: 'lights', win: 'All aglow!', lose: 'Tangled!' },
+  candles: { title: 'Candle Order', verb: 'LIGHT!', line: 'shortest first', twistLine: 'tallest first', change: 'Switched!', back: 'Switched!', fail: 'soot', win: 'So cosy!', lose: 'Pffft!' },
+  tree: { title: 'Tree Memory', verb: 'REMEMBER!', line: 'the ornaments', change: 'One more!', fail: 'lights', win: 'Beautiful!', lose: 'Modern art!' },
+  globe: { title: 'Snow Globe', verb: 'SWIPE!', line: 'with your finger', change: 'Heavier!', fail: 'snow', win: 'Blizzard!', lose: 'Snowed in!' },
+  wrap: { title: 'Gift Wrap', verb: 'SWIPE!', line: '', twistLine: 'red is opposite', change: 'Red arrows!', fail: 'ribbon', win: 'Wrapped!', lose: 'Self-wrapped!' },
+  board: { title: 'Cliff Hopper', verb: 'JUMP!', line: '', change: 'Wider!', fail: 'snow', win: 'Big air!', lose: 'Face-plant!' },
+  chute: { title: 'Chimney Drop', verb: 'STEER!', line: 'to the chimney', change: 'Windier!', fail: 'stars', win: 'Down he goes!', lose: 'Wrong house!' },
+  shop: { title: 'Gift Budget', verb: 'BUY!', line: 'the cheapest', change: 'Longer list!', fail: 'ribbon', win: 'What a bargain!', lose: 'Wallet empty!' },
+  deer: { title: 'Reindeer Rodeo', verb: 'HOLD ON!', line: '', change: 'Grumpier!', fail: 'stars', win: 'Yee-ho-ho!', lose: 'Bucked off!' },
+  snowball: { title: 'Snowball Shot', verb: 'THROW!', line: 'aim ahead', change: 'Smaller!', fail: 'snow', win: 'Bullseye!', lose: 'Snow way!' },
+  draw: { title: 'Doodle Decoration', verb: 'LOOK!', line: 'then draw it', change: 'Quicker!', fail: 'lights', win: 'A real artist!', lose: 'Very abstract!' },
+};
+/** What the card says. `seenOther`: this player has already played the other version in this room. */
+export function cardText(id, twist, seenOther) {
+  const i = INFO[id];
+  return { verb: i.verb, line: (twist && i.twistLine) || i.line, note: seenOther ? (twist ? i.change : i.back) || '' : '' };
+}
 
 function drop(env, r) {
   const n = 15;
@@ -420,6 +490,7 @@ function globe(env, r) {
       g.restore();
       box(g, 40, 34, W - 80, 24, 12, 'rgba(0,0,0,.3)');
       if (q > 0.03) box(g, 44, 38, (W - 88) * q, 16, 8, '#fff');
+      if (!moved) swipeHint(g, 240, 105, t); // until the first swipe
     },
   };
 }
@@ -486,15 +557,15 @@ function wrap(env, r) {
 
 // ---------- challenges added in 0.2.0 ----------
 function board(env, r) {
-  const AIR = 650;
-  const width = env.twist ? 400 : 300; // how long the gap lasts, in ms
-  const n = 4;
-  const first = 1500;
+  const AIR = 560;
+  const width = env.twist ? 320 : 240; // how long the gap lasts, in ms
+  const n = 6;
+  const first = 1200;
   const gapEvery = (env.duration - 1000 - first) / (n - 1);
-  const gaps = Array.from({ length: n }, (_, i) => ({ at: first + i * gapEvery + (i ? (r() - 0.5) * 260 : 0), state: null, fellAt: 0 }));
+  const gaps = Array.from({ length: n }, (_, i) => ({ at: first + i * gapEvery + (i ? (r() - 0.5) * 150 : 0), state: null, fellAt: 0 }));
   const jumps = [];
-  const px = 0.2 * env.speed; // units per ms
-  const X = 105;
+  const px = 0.33 * env.speed; // units per ms
+  const X = 80;
   let cleared = 0;
   const airborne = (t) => jumps.findLast((j) => j <= t && t < j + AIR);
   const jump = () => {
@@ -546,7 +617,7 @@ function board(env, r) {
       elf(g, 0, 0, 0.72, { color: env.color, mood: fell ? 'sad' : 'happy', t: 0 });
       box(g, -44, 34, 88, 9, 5, '#ffd84f');
       g.restore();
-      gaps.forEach((k, i) => { circle(g, W / 2 - 45 + i * 30, 44, 11, 'rgba(255,255,255,.2)'); if (k.state) mark(g, k.state === 'ok', W / 2 - 45 + i * 30, 44, 11); });
+      gaps.forEach((k, i) => { circle(g, W / 2 - 75 + i * 30, 44, 11, 'rgba(255,255,255,.2)'); if (k.state) mark(g, k.state === 'ok', W / 2 - 75 + i * 30, 44, 11); });
     },
   };
 }
@@ -665,7 +736,7 @@ function shop(env, r) {
       box(g, 238, 12, 112, 74, 12, tight ? '#e4504a' : '#2c8a5e');
       text(g, `${budget - spent()} €`, 294, 40, 30);
       text(g, tight ? 'too little!' : 'left', 294, 68, 15);
-      text(g, 'Tap a gift again to put it back', W / 2, 114, 16, '#f0d9b8');
+      if (wrong) text(g, 'Tap a gift to put it back', W / 2, 114, 17, '#f0d9b8'); // help only when stuck
       for (const k of goods) {
         const mine = basket[k.kind] === k;
         const dx = tight && broke.k === k ? Math.sin(t / 18) * 5 : 0;

@@ -1,7 +1,7 @@
 // Plays the real minigame code without a screen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INFO, SHAPES, drawGuide, likeness, makeGame, seeded } from '../public/games.js';
+import { INFO, SHAPES, cardText, drawGuide, likeness, makeGame, seeded } from '../public/games.js';
 import { GAMES } from '../src/logic.js';
 
 // A stand-in canvas that accepts every drawing command.
@@ -90,7 +90,24 @@ test('the same seed gives the same layout on every phone', () => {
 });
 
 test('picture guides draw for both versions', () => {
-  for (const id of Object.keys(INFO)) for (const twist of [false, true]) drawGuide(g, id, twist, 330);
+  for (const id of Object.keys(INFO)) for (const twist of [false, true]) for (let t = 0; t < 3200; t += 50) drawGuide(g, id, twist, 326, t);
+});
+
+test('only the less obvious challenges have a picture', () => {
+  const has = (twist) => Object.keys(INFO).filter((id) => drawGuide(g, id, twist, 326, 0)).sort();
+  assert.deepEqual(has(false), ['candles', 'drop', 'globe', 'lights', 'list', 'shop']);
+  assert.deepEqual(has(true), ['candles', 'drop', 'globe', 'lights', 'list', 'shop', 'wrap']);
+});
+
+test('cards stay short, and only mention a change to players who saw the other version', () => {
+  for (const id of Object.keys(INFO)) for (const twist of [false, true]) {
+    const fresh = cardText(id, twist, false);
+    assert.equal(fresh.note, '');
+    assert.ok(fresh.line.split(' ').length <= 3, fresh.line);
+    assert.ok(cardText(id, twist, true).note.split(' ').length <= 3);
+    assert.ok(cardText(id, true, true).note, 'a changed version always says what changed');
+  }
+  assert.equal(cardText('candles', true, false).line, 'tallest first', 'a different rule is always explained');
 });
 
 test('board: jumping just before each cliff clears them all, never jumping clears none', () => {
@@ -99,7 +116,7 @@ test('board: jumping just before each cliff clears them all, never jumping clear
     const probe = setup('board', seed, twist);
     const cliffs = [];
     for (let t = 0, seen = 0; t < probe.env.duration; t += 5) { probe.tick(t); if (probe.log.oops > seen) { seen++; cliffs.push(t); } }
-    assert.equal(cliffs.length, 4);
+    assert.equal(cliffs.length, 6);
     const s = setup('board', seed, twist);
     for (let t = 0; t < s.env.duration; t += 10) { s.tick(t); if (cliffs.some((c) => Math.abs(c - 110 - t) <= 5)) s.game.down(0, 0); }
     assert.equal(s.game.quality(), 1, `seed ${seed}`);
