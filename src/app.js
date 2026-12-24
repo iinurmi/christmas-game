@@ -67,7 +67,8 @@ export function createApp({ config }) {
     const open = streams.get(ip) || 0;
     if (open >= (config.streamMax ?? 40)) throw new HttpError(429, 'Too many connections');
     streams.set(ip, open + 1);
-    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+    // no-transform: Caddy must not compress this stream, or updates could arrive late.
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
     const beat = setInterval(() => res.write(': hello\n\n'), 15000);
     const gone = rooms.connect(who, (msg) => res.write(`data: ${JSON.stringify(msg)}\n\n`), () => res.end());
     res.on('close', () => {

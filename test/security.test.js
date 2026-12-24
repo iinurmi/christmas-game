@@ -29,6 +29,15 @@ test('players never receive each other\'s tokens', async () => {
   await s.stop();
 });
 
+test('the live stream asks proxies not to compress or delay it', async () => {
+  const s = await startApp({ rooms: FAST });
+  const seat = (await s.post('', { name: 'A' })).body;
+  const res = await fetch(`${s.base}/api/rooms/${seat.code}/events`, { headers: { 'X-Player-Token': seat.token } });
+  assert.match(res.headers.get('cache-control'), /no-transform/);
+  await res.body.cancel();
+  await s.stop();
+});
+
 test('bad requests are refused', async () => {
   const s = await startApp({ rooms: FAST });
   const a = await s.player('A');
