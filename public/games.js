@@ -778,7 +778,11 @@ function deer(env, r) {
   const hold = (id, d) => { release(id); holds.push([id, d]); touched = true; env.sfx('swish'); };
   const side = (x) => (x < W / 2 ? -1 : 1);
   const steer = () => holds.at(-1)?.[1] ?? 0;
-  const quality = () => (touched ? clamp(((fell ?? at) - FREE) / (env.duration - 10 - FREE)) : 0);
+  // Every moment in the saddle gives half its points for staying on and half for sitting upright.
+  const upright = () => clamp(1 - (Math.abs(lean) - 0.08) / 0.6);
+  const steps = Math.floor((env.duration - 10 - FREE) / 5);
+  let earned = 0;
+  const quality = () => (touched ? clamp(earned / steps) : 0);
   return {
     quality,
     down: (x, y, id) => hold(id, side(x)),
@@ -795,7 +799,7 @@ function deer(env, r) {
         }
         spin = (spin + (lean * 3.4 + steer() * PULL) * 0.005) * DRAG;
         lean += spin * 0.005;
-        if (Math.abs(lean) > 1.05) { fell = at; env.oops(); env.finish(); }
+        if (Math.abs(lean) > 1.05) { fell = at; env.oops(); env.finish(); } else if (at >= FREE) earned += 0.5 + 0.5 * upright();
       }
       env.progress(quality());
     },
@@ -830,6 +834,12 @@ function deer(env, r) {
       g.rotate(lean * 1.15);
       elf(g, 0, -34, 0.8, { color: env.color, mood: Math.abs(lean) < 0.45 ? 'happy' : 'sad', t: 0 });
       g.restore();
+      // Balance gauge: the closer the dot is to the gold middle, the more points.
+      const dial = (a) => [W / 2 + Math.sin(a * 1.15) * 165, 350 - Math.cos(a * 1.15) * 165];
+      const arc = (to) => Array.from({ length: 21 }, (_, i) => dial(-to + (i * to) / 10));
+      line(g, arc(0.7), 'rgba(255,255,255,.28)', 10);
+      line(g, arc(0.18), '#ffd84f', 10);
+      circle(g, ...dial(clamp(lean, -0.7, 0.7)), 11, '#fff');
       const hot = Math.abs(lean) > 0.25;
       for (const d of [-1, 1]) {
         const on = hot && Math.sign(lean) === -d; // light up the side to hold

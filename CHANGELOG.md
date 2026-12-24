@@ -9,6 +9,7 @@
 - **More room for the minigame:** only your own progress bar shows while playing. The others' points come on the score screen.
 - **Candy Cruncher** is now about emptying a box of chocolates instead of eating one long candy cane.
 - **Reindeer Rodeo** is now played by holding the left or right side (or arrow key) instead of tapping. It is also easier, and the card says so: "HOLD! left or right".
+- **Reindeer Rodeo rewards balance:** staying on gives half the points, and sitting upright gives the other half. A small gauge shows how centred you are.
 - **Nice List** has 4 more names: Viola, Rolf, Rune and Leena. Each round picks 10 of 18 at random.
 - **⚠️ Deploy:** the normal update command. Players with the page open should reload it.
 

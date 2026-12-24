@@ -142,8 +142,10 @@ test('deer: a player with ordinary, imprecise reactions can hold on', () => {
     const leans = [];
     let held = 0;
     let last = -999;
+    let stayed = 0;
     for (let t = 0; t <= s.env.duration && !s.log.finished; t += 16) {
       s.tick(t);
+      stayed = Math.max(0, (t - 1600) / (s.env.duration - 1610));
       leans.push(leanOf(s.game, t));
       if (t < 440 || t % 64) continue;
       const i = leans.length - 1 - Math.round((290 * (1 + wobble() * 0.2)) / 16);
@@ -156,13 +158,39 @@ test('deer: a player with ordinary, imprecise reactions can hold on', () => {
       held = want;
       last = t;
     }
-    return s.game.quality();
+    return { stayed, quality: s.game.quality() };
   };
-  const avg = (twist) => Array.from({ length: 60 }, (_, i) => run(i + 1, twist)).reduce((a, b) => a + b) / 60;
-  const result = { easy: avg(false), hard: avg(true) };
-  console.log('deer average quality', result);
+  const avg = (twist, what) => Array.from({ length: 60 }, (_, i) => run(i + 1, twist)[what]).reduce((a, b) => a + b) / 60;
+  const result = { easy: avg(false, 'stayed'), hard: avg(true, 'stayed') };
+  const points = { easy: avg(false, 'quality'), hard: avg(true, 'quality') };
+  console.log('deer average', { stayed: result, points });
+  assert.ok(points.easy > 0.55 && points.hard > 0.4 && points.hard < points.easy, JSON.stringify(points));
   assert.ok(result.easy > 0.7, JSON.stringify(result));
   assert.ok(result.hard > 0.4 && result.hard < result.easy, JSON.stringify(result));
+});
+
+test('deer: of two riders who both stay on, the steadier one gets more points', () => {
+  // Both react to the same lean; one corrects early, the other only when already far over.
+  const ride = (seed, limit) => {
+    const s = setup('deer', seed, false);
+    let held = 0;
+    for (let t = 0; t <= s.env.duration && !s.log.finished; t += 5) {
+      s.tick(t);
+      const lean = leanOf(s.game, t);
+      const want = Math.abs(lean) > limit ? -Math.sign(lean) : 0;
+      if (want === held) continue;
+      if (held) s.game.up(1);
+      if (want) s.game.down(want < 0 ? 0 : 360, 0, 1);
+      held = want;
+    }
+    return { fell: s.log.finished, quality: s.game.quality() };
+  };
+  for (let seed = 1; seed <= 20; seed++) {
+    const steady = ride(seed, 0.05);
+    const wobbly = ride(seed, 0.4);
+    assert.ok(!steady.fell && !wobbly.fell, `seed ${seed}`);
+    assert.ok(steady.quality > wobbly.quality + 0.03 && wobbly.quality >= 0.5, `seed ${seed} ${steady.quality} ${wobbly.quality}`);
+  }
 });
 
 test('deer: holding one side all the time falls off, and lifting one thumb keeps the other', () => {
