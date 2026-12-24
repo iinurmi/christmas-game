@@ -348,18 +348,22 @@ function beginRound(key, me) {
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
-    if (live()) self.game.down?.(...at(e));
+    if (live()) self.game.down?.(...at(e), e.pointerId);
   });
-  canvas.addEventListener('pointermove', (e) => { if (live()) self.game.move?.(...at(e)); });
-  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => self.game.up?.());
+  canvas.addEventListener('pointermove', (e) => { if (live()) self.game.move?.(...at(e), e.pointerId); });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => self.game.up?.(e.pointerId));
   self.onKey = (e) => {
-    const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', ' ': 'space' }[e.key];
+    const dir = KEYS[e.key];
     if (!dir || !live() || document.activeElement?.tagName === 'BUTTON') return;
     e.preventDefault();
     self.game.key?.(dir);
   };
 }
+const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', ' ': 'space' };
 addEventListener('keydown', (e) => { if (round && !e.repeat) round.onKey(e); });
+addEventListener('keyup', (e) => { if (KEYS[e.key]) round?.game.keyUp?.(KEYS[e.key]); });
+// Leaving the page while holding a key never sends its keyup.
+addEventListener('blur', () => { for (const dir of Object.values(KEYS)) round?.game.keyUp?.(dir); });
 
 function finishRound(self, t) {
   const quality = self.game.quality();

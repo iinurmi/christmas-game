@@ -8,6 +8,7 @@
 - With more than 6 players, the lobby and scoreboard get more compact, so everyone fits on a phone.
 - **More room for the minigame:** only your own progress bar shows while playing. The others' points come on the score screen.
 - **Candy Cruncher** is now about emptying a box of chocolates instead of eating one long candy cane.
+- **Reindeer Rodeo** is now played by holding the left or right side (or arrow key) instead of tapping. It is also easier, and the card says so: "HOLD! left or right".
 - **⚠️ Deploy:** the normal update command. Players with the page open should reload it.
 
 ## 0.2.2 (2026-12-24)

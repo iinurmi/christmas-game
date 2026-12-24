@@ -169,7 +169,7 @@ export const INFO = {
   board: { title: 'Cliff Hopper', verb: 'JUMP!', line: '', change: 'Wider!', fail: 'snow', win: 'Big air!', lose: 'Face-plant!' },
   chute: { title: 'Chimney Drop', verb: 'STEER!', line: 'to the chimney', change: 'Windier!', fail: 'stars', win: 'Down he goes!', lose: 'Wrong house!' },
   shop: { title: 'Gift Budget', verb: 'BUY!', line: 'the cheapest', change: 'Longer list!', fail: 'ribbon', win: 'What a bargain!', lose: 'Wallet empty!' },
-  deer: { title: 'Reindeer Rodeo', verb: 'HOLD ON!', line: '', change: 'Grumpier!', fail: 'stars', win: 'Yee-ho-ho!', lose: 'Bucked off!' },
+  deer: { title: 'Reindeer Rodeo', verb: 'HOLD!', line: 'left or right', change: 'Grumpier!', fail: 'stars', win: 'Yee-ho-ho!', lose: 'Bucked off!' },
   snowball: { title: 'Snowball Shot', verb: 'THROW!', line: 'aim ahead', change: 'Smaller!', fail: 'snow', win: 'Bullseye!', lose: 'Snow way!' },
   draw: { title: 'Doodle Decoration', verb: 'LOOK!', line: 'then draw it', change: 'Quicker!', fail: 'lights', win: 'A real artist!', lose: 'Very abstract!' },
   brush: { title: 'Goat Dentist', verb: 'BRUSH!', line: "the goat's teeth", change: 'Wriggly goat!', fail: 'stars', win: 'Minty fresh!', lose: 'Goat breath!' },
@@ -762,20 +762,30 @@ function shop(env, r) {
 
 function deer(env, r) {
   const FREE = 1600; // an untouched rider falls before this, so doing nothing gives no points
+  const PULL = 8; // holding a side must beat gravity (3.4 x lean), or a leaning rider can't be saved
+  const DRAG = 0.985; // calms the swing, so slow reactions can keep up
   const bucks = [];
-  for (let t = 900; t < env.duration; t += 600 + r() * 500) bucks.push([t, (r() < 0.5 ? -1 : 1) * (env.twist ? 0.95 : 0.55)]);
+  for (let t = 900; t < env.duration; t += 600 + r() * 500) bucks.push([t, (r() < 0.5 ? -1 : 1) * (env.twist ? 1.3 : 0.8)]);
   let lean = (r() < 0.5 ? -1 : 1) * (0.22 + r() * 0.06);
   let spin = lean;
   let at = 0;
   let next = 0;
   let fell = null;
   let touched = false;
-  const push = (d) => { if (fell === null) { spin += d * 1.15; touched = true; env.sfx('swish'); } };
-  const quality = () => clamp(((fell ?? at) - FREE) / (env.duration - 10 - FREE));
+  // Everything held down now, as [finger or key, side]. The newest one steers, so two thumbs can take turns.
+  let holds = [];
+  const release = (id) => { holds = holds.filter(([k]) => k !== id); };
+  const hold = (id, d) => { release(id); holds.push([id, d]); touched = true; env.sfx('swish'); };
+  const side = (x) => (x < W / 2 ? -1 : 1);
+  const steer = () => holds.at(-1)?.[1] ?? 0;
+  const quality = () => (touched ? clamp(((fell ?? at) - FREE) / (env.duration - 10 - FREE)) : 0);
   return {
     quality,
-    down: (x) => push(x < W / 2 ? -1 : 1),
-    key: (d) => { if (d === 'left') push(-1); if (d === 'right') push(1); },
+    down: (x, y, id) => hold(id, side(x)),
+    move: (x, y, id) => { const h = holds.find(([k]) => k === id); if (h) h[1] = side(x); },
+    up: release,
+    key: (d) => { if (d === 'left' || d === 'right') hold(d, d === 'left' ? -1 : 1); },
+    keyUp: release,
     update(t) {
       for (; at + 5 <= t && fell === null; at += 5) {
         if (next < bucks.length && at >= bucks[next][0]) {
@@ -783,7 +793,7 @@ function deer(env, r) {
           spin += touched ? bucks[next][1] : Math.sign(lean) * Math.abs(bucks[next][1]);
           next++;
         }
-        spin = (spin + lean * 3.4 * 0.005) * 0.9975;
+        spin = (spin + (lean * 3.4 + steer() * PULL) * 0.005) * DRAG;
         lean += spin * 0.005;
         if (Math.abs(lean) > 1.05) { fell = at; env.oops(); env.finish(); }
       }
@@ -822,8 +832,9 @@ function deer(env, r) {
       g.restore();
       const hot = Math.abs(lean) > 0.25;
       for (const d of [-1, 1]) {
-        const on = hot && Math.sign(lean) === -d; // light up the side to tap
-        circle(g, W / 2 + d * 130, 478, 27, on ? '#ffd84f' : 'rgba(27,33,69,.28)');
+        const on = hot && Math.sign(lean) === -d; // light up the side to hold
+        if (steer() === d) circle(g, W / 2 + d * 130, 478, 33, '#fff');
+        circle(g, W / 2 + d * 130, 478, 27, on ? '#ffd84f' : steer() === d ? '#5d6aa8' : 'rgba(27,33,69,.28)');
         poly(g, [[W / 2 + d * 143, 478], [W / 2 + d * 122, 465], [W / 2 + d * 122, 491]], on ? INK : '#fff');
       }
     },

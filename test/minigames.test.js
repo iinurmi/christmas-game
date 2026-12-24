@@ -124,30 +124,65 @@ test('board: jumping just before each cliff clears them all, never jumping clear
   }
 });
 
-test('deer: a player with slow reactions can hold on', () => {
-  const run = (seed, twist, delay) => {
+/** The rider's lean, read from the drawing like a player does. The first rotation is the rider; the face may rotate after it. */
+function leanOf(game, t) {
+  let lean = null;
+  game.draw(new Proxy({}, {
+    get: (_, k) => (k === 'rotate' ? (a) => { lean ??= a / 1.15; } : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}),
+    set: () => true,
+  }), t);
+  return lean;
+}
+
+test('deer: a player with ordinary, imprecise reactions can hold on', () => {
+  const run = (seed, twist) => {
     const s = setup('deer', seed, twist);
+    const rnd = seeded(seed * 7919);
+    const wobble = () => (rnd() + rnd() + rnd() - 1.5) * 1.4;
     const leans = [];
-    // Reads the lean from the drawing, like a player does.
-    let lean = 0;
-    const eye = new Proxy({}, { get: (_, k) => (k === 'rotate' ? (a) => { lean = a / 1.15; } : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+    let held = 0;
     let last = -999;
     for (let t = 0; t <= s.env.duration && !s.log.finished; t += 16) {
       s.tick(t);
-      s.game.draw(eye, t);
-      leans.push(lean);
-      const old = leans[leans.length - 1 - Math.round(delay / 16)] ?? 0;
-      const older = leans[leans.length - 4 - Math.round(delay / 16)] ?? 0;
-      const guess = old + (old - older) * 4;
-      if (Math.abs(guess) > 0.16 && t - last > 210) { s.game.down(guess > 0 ? 0 : 360, 0); last = t; }
+      leans.push(leanOf(s.game, t));
+      if (t < 440 || t % 64) continue;
+      const i = leans.length - 1 - Math.round((290 * (1 + wobble() * 0.2)) / 16);
+      const old = leans[i] ?? 0;
+      const guess = old + (old - (leans[i - 5] ?? old)) * 2.1 + wobble() * 0.18;
+      const want = Math.abs(guess) > 0.15 ? -Math.sign(guess) : 0;
+      if (want === held || t - last <= 150) continue;
+      if (held) s.game.up(1);
+      if (want) s.game.down(want < 0 ? 0 : 360, 0, 1);
+      held = want;
+      last = t;
     }
     return s.game.quality();
   };
-  const avg = (twist, delay) => Array.from({ length: 60 }, (_, i) => run(i + 1, twist, delay)).reduce((a, b) => a + b) / 60;
-  const result = { easy: avg(false, 180), hard: avg(true, 180) };
+  const avg = (twist) => Array.from({ length: 60 }, (_, i) => run(i + 1, twist)).reduce((a, b) => a + b) / 60;
+  const result = { easy: avg(false), hard: avg(true) };
   console.log('deer average quality', result);
-  assert.ok(result.easy > 0.6, JSON.stringify(result));
-  assert.ok(result.hard > 0.3 && result.hard <= result.easy, JSON.stringify(result));
+  assert.ok(result.easy > 0.7, JSON.stringify(result));
+  assert.ok(result.hard > 0.4 && result.hard < result.easy, JSON.stringify(result));
+});
+
+test('deer: holding one side all the time falls off, and lifting one thumb keeps the other', () => {
+  const at = (steps) => {
+    const s = setup('deer', 3, false);
+    for (let t = 0; t <= 1500 && !s.log.finished; t += 5) { s.tick(t); steps[t]?.(s.game); }
+    return { lean: leanOf(s.game, 1500), fell: s.log.finished };
+  };
+  for (const start of [(d) => d.down(0, 0, 1), (d) => d.key('left')]) {
+    const { lean, fell } = at({ 0: start });
+    assert.ok(fell && lean < 0);
+  }
+  for (const start of [(d) => d.down(360, 0, 1), (d) => d.key('right')]) {
+    const { lean, fell } = at({ 0: start });
+    assert.ok(fell && lean > 0);
+  }
+  // Letting go stops the pull: this rider would have fallen to the right.
+  assert.ok(at({ 0: (d) => d.key('right'), 50: (d) => d.keyUp('right') }).lean < 0);
+  // The left thumb lands before the right one lifts.
+  assert.ok(at({ 0: (d) => d.down(360, 0, 1), 50: (d) => d.down(0, 0, 2), 100: (d) => d.up(1) }).lean < 0);
 });
 
 test('chute: steering at the chimney lands on it, not steering scores nothing', () => {
