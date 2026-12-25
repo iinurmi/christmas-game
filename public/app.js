@@ -32,17 +32,18 @@ let offset = Infinity; // this device's clock minus the server's
 let connection = 0;
 const serverNow = () => Date.now() - offset;
 
-async function api(path, body = {}) {
+async function api(path, body = {}, signal = undefined) {
   const res = await fetch(`api/rooms${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(seat ? { 'X-Player-Token': seat.token } : {}) },
     body: JSON.stringify(body),
+    signal,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong'), { status: res.status });
   return data;
 }
-const send = (action, body) => api(`/${seat.code}/${action}`, body);
+const send = (action, body, signal) => api(`/${seat.code}/${action}`, body, signal);
 
 function takeSeat(s, name) {
   seat = { code: s.code, token: s.token, name };
@@ -383,7 +384,18 @@ function finishRound(self, t) {
   const quality = self.game.quality();
   self.finished = { quality, at: t };
   sfx(quality >= 0.5 ? 'win' : 'fail');
-  send('result', { round: self.r.index, game: state.gameNo, quality, timeMs: Math.max(0, Math.min(t, self.r.duration)), oops: self.oops }).catch(() => {});
+  sendResult(self, { round: self.r.index, game: state.gameNo, quality, timeMs: Math.max(0, Math.min(t, self.r.duration)), oops: self.oops });
+}
+/** Tries again if the message gets lost: until it arrives, everyone waits for this player and the points are missing. */
+async function sendResult(self, body) {
+  while (round === self && seat && state.phase === 'play') {
+    try {
+      return await send('result', body, AbortSignal.timeout(2500));
+    } catch (e) {
+      if ([401, 404, 409].includes(e.status)) return; // already arrived, or the round or room is over
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  }
 }
 
 /** Only your own progress: the others' points come on the score screen. */
