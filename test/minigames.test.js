@@ -356,6 +356,23 @@ test('sprout: good timing gives a full score, tapping wildly does not', () => {
   assert.ok(wild < 0.5);
 });
 
+test('sprout: the closer to the right moment, the more points, both early and late', () => {
+  const play = (off) => {
+    const s = setup('sprout', 1, false);
+    const r = seeded(1);
+    const gap = (s.env.duration - 2000) / 5;
+    const times = Array.from({ length: 6 }, (_, i) => Math.round(1500 + i * gap + (i ? (r() - 0.5) * 160 : 0)) + off);
+    for (let t = 0; t < s.env.duration && !s.log.finished; t++) { s.tick(t); if (times.includes(t)) s.game.down(0, 0); }
+    return s.game.quality();
+  };
+  for (const dir of [-1, 1]) {
+    const [perfect, close, far, missed] = [0, 100, 160, 200].map((ms) => play(dir * ms));
+    assert.equal(perfect, 1);
+    assert.ok(perfect > close && close > far && far > 0.2, `${perfect} ${close} ${far}`);
+    assert.equal(missed, 0);
+  }
+});
+
 test('hockey: a corner is always open for a player who waits, and wide shots never score', () => {
   for (let seed = 1; seed <= 60; seed++) for (const twist of [false, true]) {
     const a = seeded(seed)() * 6;

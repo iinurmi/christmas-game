@@ -1264,6 +1264,7 @@ function sproutPic(g, x, y, s, turn = 0) {
 function sprout(env, r) {
   const n = 6;
   const PAN = [W / 2 + 62, 372];
+  const PERFECT = 60; // this many ms early or late still counts as perfect
   const gap = (env.duration - 500 - 1500) / (n - 1);
   // In the trickier version some sprouts are thrown in a slow, high arc.
   const lobs = env.twist ? shuffle([1, 1, 1, 0, 0, 0], r) : [];
@@ -1271,19 +1272,24 @@ function sprout(env, r) {
     at: 1500 + i * gap + (i ? (r() - 0.5) * 160 : 0), fly: (lobs[i] ? 1250 : 760) / (0.75 + env.speed * 0.25), high: lobs[i] ? 210 : 40, state: null, end: 0, q: 0,
   }));
   let swing = -9999;
-  let late = 0;
+  let miss = { at: -9999, label: '' };
   const quality = () => clamp(balls.reduce((s, b) => s + b.q, 0) / n);
   const hit = () => {
     const t = env.time();
     if (t - swing < 240) return;
     swing = t;
     const b = balls.find((k) => !k.state && Math.abs(k.at - t) < 330);
-    if (!b) return env.sfx('swish');
+    if (!b) {
+      if (balls.some((k) => k.state === 'splat' && t - k.end < 330)) miss = { at: t, label: 'too late!' };
+      return env.sfx('swish');
+    }
     const off = Math.abs(b.at - t);
-    if (off > 170) { b.state = 'whiff'; late = t; env.sfx('swish'); return; } // far too early or late
+    if (off > 170) { b.state = 'whiff'; miss = { at: t, label: 'too soon!' }; env.sfx('swish'); return; }
     b.state = 'hit';
     b.end = t;
-    b.q = off < 85 ? 1 : 0.6;
+    // Full points on time, then fewer the further off: down to 0.25 for a sprout that is only just hit.
+    b.q = off <= PERFECT ? 1 : 1 - (0.75 * (off - PERFECT)) / (170 - PERFECT);
+    b.side = b.q === 1 ? 0 : Math.sign(t - b.at); // early hits fly off to the left, late ones to the right
     env.good();
     env.progress(quality());
   };
@@ -1299,7 +1305,7 @@ function sprout(env, r) {
     draw(g, t) {
       room(g, '#3c6b52', '#6b4630');
       const next = balls.find((b) => !b.state && t > b.at - b.fly - 200);
-      const bonked = balls.findLast((b) => b.state === 'hit' && t - b.end > 330 && t - b.end < 900);
+      const bonked = balls.findLast((b) => b.q === 1 && t - b.end > 330 && t - b.end < 900);
       const throwing = next && t < next.at - next.fly + 150;
       santa(g, W / 2 - 40, 128 + (throwing ? -12 : 0) + (bonked ? Math.sin(t / 25) * 3 : 0), 1.15);
       if (bonked) for (let i = 0; i < 3; i++) star(g, W / 2 - 40 + Math.cos(t / 130 + i * 2.1) * 42, 56 + Math.sin(t / 130 + i * 2.1) * 10, 9, '#ffd84f');
@@ -1331,19 +1337,20 @@ function sprout(env, r) {
       for (const b of balls) {
         if (b.state === 'hit') {
           const p = (t - b.end) / 330;
-          if (p < 1) sproutPic(g, tx + (W / 2 - 40 - tx) * p, PAN[1] + (105 - PAN[1]) * p, 22 - 9 * p, p * 9);
-          if (p < 1.6) text(g, b.q === 1 ? 'BONG!' : 'bonk', tx + 6, PAN[1] - 66 - p * 16, b.q === 1 ? 32 : 24, '#ffd84f', { outline: INK });
+          const goal = W / 2 - 40 + (b.side ? b.side * (70 + (1 - b.q) * 80) : 0); // only a perfect hit bonks Santa
+          if (p < 1) sproutPic(g, tx + (goal - tx) * p, PAN[1] + (105 - PAN[1]) * p, 22 - 9 * p, p * 9);
+          if (p < 1.6) text(g, b.q === 1 ? 'PERFECT!' : b.side < 0 ? 'early' : 'late', b.q === 1 ? tx - 14 : tx + 6, PAN[1] - 66 - p * 16, b.q === 1 ? 32 : 24, b.q === 1 ? '#ffd84f' : CREAM, { outline: INK });
           continue;
         }
         const p = (t - b.at + b.fly) / b.fly;
         if (p < 0 || b.state === 'splat') continue;
         const q = Math.min(p, 1.12);
         // a ring closes in on the pan: swing when it gets there
-        if (!b.state) { g.beginPath(); g.arc(tx, PAN[1], 40 + Math.max(0, 1 - p) * 75, 0, Math.PI * 2); g.strokeStyle = Math.abs(b.at - t) < 95 ? '#fff' : '#ffd84f'; g.lineWidth = 6; g.stroke(); }
+        if (!b.state) { g.beginPath(); g.arc(tx, PAN[1], 40 + Math.max(0, 1 - p) * 75, 0, Math.PI * 2); g.strokeStyle = Math.abs(b.at - t) <= PERFECT ? '#fff' : '#ffd84f'; g.lineWidth = 6; g.stroke(); }
         sproutPic(g, W / 2 + 14 + (tx - W / 2 - 14) * q, 105 + (PAN[1] - 105) * q - Math.sin(Math.min(1, q) * Math.PI) * b.high, 12 + 11 * q, p * 7);
       }
-      if (t - late < 420) text(g, 'too soon!', tx, PAN[1] - 78, 24, '#ffb3ab', { outline: INK });
-      balls.forEach((b, i) => { circle(g, W / 2 - 75 + i * 30, 26, 11, 'rgba(255,255,255,.2)'); if (b.state === 'hit' || b.state === 'splat') mark(g, b.state === 'hit', W / 2 - 75 + i * 30, 26, 11); });
+      if (t - miss.at < 420) text(g, miss.label, tx, PAN[1] - 78, 24, '#ffb3ab', { outline: INK });
+      balls.forEach((b, i) => { circle(g, W / 2 - 75 + i * 30, 26, 11, 'rgba(255,255,255,.2)'); if (b.q === 1) star(g, W / 2 - 75 + i * 30, 26, 12, '#ffd84f'); else if (b.state === 'hit' || b.state === 'splat') mark(g, b.state === 'hit', W / 2 - 75 + i * 30, 26, 11); });
     },
   };
 }

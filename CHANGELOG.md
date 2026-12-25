@@ -12,6 +12,8 @@
 - **Candy Cruncher** is now about emptying a box of chocolates instead of eating one long candy cane.
 - **Reindeer Rodeo** is now played by holding the left or right side (or arrow key) instead of tapping. It is also easier, and the card says so: "HOLD! left or right".
 - **Reindeer Rodeo rewards balance:** staying on gives half the points, and sitting upright gives the other half. A small gauge shows how centred you are.
+- **Sprout Tennis rewards timing:** a perfect hit gives full points and bonks Santa. The earlier or later you hit, the fewer points you get, and the sprout flies past.
+- **Fewer long waits:** if your result gets lost on a bad connection, the phone now sends it again. Before, the round waited for the clock and you got no points.
 - **Nice List** has 6 more names: Viola, Rolf, Rune, Leena, Ilmari and Veera. Each round picks 10 of 20 at random.
 - **⚠️ Deploy:** the normal update command. Players with the page open should reload it.
 
