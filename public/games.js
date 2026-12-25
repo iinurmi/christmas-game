@@ -178,6 +178,8 @@ export const INFO = {
   hockey: { title: 'Gingerbread Hockey', verb: 'SHOOT!', line: 'swipe to score', change: 'Bigger goalie!', fail: 'snow', win: 'What a shot!', lose: 'Iced out!' },
   candy: { title: 'Candy Cruncher', verb: 'EAT!', line: 'tap tap tap', change: 'Bigger box!', fail: 'ribbon', win: 'Sugar rush!', lose: 'Tummy ache!' },
   traffic: { title: 'Christmas Traffic', verb: 'DODGE!', line: 'the traffic', change: 'Icy road!', fail: 'snow', win: 'Home for Christmas!', lose: 'Honk honk!' },
+  railway: { title: "Tuomo Tonttu's Railway", verb: 'REPAIR!', line: "Tuomo Tonttu's railway", change: 'More switches!', fail: 'snow', win: 'All aboard!', lose: 'Off the rails!' },
+  porridge: { title: "Elina-muori's Porridge", verb: 'ADD MILK!', line: 'for Elina-muori', change: 'The pot moves!', fail: 'snow', win: 'Creamy!', lose: 'Spilled milk!' },
 };
 /** What the card says. `seenOther`: this player has already played the other version in this room. */
 export function cardText(id, twist, seenOther) {
@@ -1682,5 +1684,399 @@ function traffic(env, r) {
   };
 }
 
-const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic };
+// ---------- Tuomo Tonttu's Railway ----------
+const CELL = 84;
+const STEPS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // up, right, down, left
+const cellAt = ([cx, cy]) => [12 + (cx + 0.5) * CELL, 76 + (cy + 0.5) * CELL];
+
+/** A random closed loop of 12-14 cells on a 4 x 5 board: the outline of a blob grown one square at a time. */
+function railLoop(r) {
+  const outline = (blob) => {
+    const next = new Map();
+    for (const f of blob) {
+      const x = f % 3;
+      const y = Math.floor(f / 3);
+      const sides = [[x, y - 1, x, y, x + 1, y], [x + 1, y, x + 1, y, x + 1, y + 1], [x, y + 1, x + 1, y + 1, x, y + 1], [x - 1, y, x, y + 1, x, y]];
+      for (const [nx, ny, ax, ay, bx, by] of sides) {
+        if (nx >= 0 && nx < 3 && blob.has(ny * 3 + nx)) continue;
+        if (next.has(ay * 4 + ax)) return null; // the track would touch itself
+        next.set(ay * 4 + ax, by * 4 + bx);
+      }
+    }
+    const start = next.keys().next().value;
+    const loop = [start];
+    while (next.get(loop.at(-1)) !== start) loop.push(next.get(loop.at(-1)));
+    return loop.length === next.size ? loop : null;
+  };
+  for (;;) {
+    let blob = new Set([Math.floor(r() * 12)]);
+    let loop = outline(blob);
+    const goal = r() < 0.5 ? 12 : 14;
+    for (let i = 0; i < 60 && loop.length < goal; i++) {
+      const f = Math.floor(r() * 12);
+      const beside = [f - 3, f + 3, f % 3 ? f - 1 : -1, f % 3 < 2 ? f + 1 : -1].some((k) => blob.has(k));
+      if (blob.has(f) || !beside) continue;
+      const bigger = new Set([...blob, f]);
+      const longer = outline(bigger);
+      if (longer) { blob = bigger; loop = longer; }
+    }
+    if (loop.length === goal) return (r() < 0.5 ? loop : loop.reverse()).map((v) => [v % 4, Math.floor(v / 4)]);
+  }
+}
+/** Where a train is, p = 0..1 of the way from side a to side b of a cell. Measured from the middle of the cell. */
+function railPoint(a, b, p) {
+  const h = CELL / 2;
+  const [ax, ay] = STEPS[a];
+  const [bx, by] = STEPS[b];
+  if ((a + 2) % 4 === b) return [ax * h * (1 - 2 * p), ay * h * (1 - 2 * p), Math.atan2(by, bx)];
+  const c = Math.cos((p * Math.PI) / 2);
+  const s = Math.sin((p * Math.PI) / 2);
+  return [(ax + bx - bx * c - ax * s) * h, (ay + by - by * c - ay * s) * h, Math.atan2(by * s - ay * c, bx * s - ax * c)];
+}
+/** Sleepers and two rails from side a to side b. `upTo` below 1 leaves the end out. */
+function rails(g, a, b, { upTo = 1, steel = '#4b5575', wood = '#9a6238' } = {}) {
+  const pts = Array.from({ length: 11 }, (_, i) => railPoint(a, b, (i / 10) * upTo));
+  const side = (q, d) => [q[0] - Math.sin(q[2]) * d, q[1] + Math.cos(q[2]) * d];
+  for (let i = 1; i < 11; i += 2) line(g, [side(pts[i], -15), side(pts[i], 15)], wood, 6);
+  for (const d of [-9, 9]) line(g, pts.map((q) => side(q, d)), steel, 4);
+}
+function scenery(g, kind, x, y, t) {
+  if (kind === 'tree') {
+    box(g, x - 5, y + 20, 10, 14, 2, '#6b4630');
+    for (let i = 0; i < 3; i++) poly(g, [[x, y - 36 + i * 15], [x + 15 + i * 6, y - 6 + i * 15], [x - 15 - i * 6, y - 6 + i * 15]], ['#37a878', '#2c8a5e', '#26794f'][i]);
+    [[-6, -10], [8, 3], [-13, 15], [14, 19]].forEach(([a, b], i) => circle(g, x + a, y + b, 3.5, Math.sin(t / 220 + i * 2) > 0 ? '#ffe27a' : COLORS[(i * 2) % 6]));
+    star(g, x, y - 36, 8, '#ffd84f');
+  } else if (kind === 'house') {
+    box(g, x - 25, y - 8, 50, 40, 4, '#a8683a');
+    poly(g, [[x, y - 38], [x + 34, y - 4], [x - 34, y - 4]], '#c98a52');
+    line(g, [[x - 32, y - 4], [x, y - 36], [x + 32, y - 4]], '#fff', 6);
+    box(g, x - 7, y + 10, 14, 22, 6, '#5c3320');
+    for (const d of [-16, 16]) box(g, x + d - 5, y + 4, 10, 10, 2, '#ffe27a');
+    circle(g, x, y - 13, 4, '#e4504a');
+  } else if (kind === 'station') {
+    box(g, x - 34, y + 26, 68, 8, 3, '#8f98ad');
+    box(g, x - 27, y - 8, 54, 35, 3, '#e4504a');
+    poly(g, [[x - 36, y - 6], [x - 22, y - 28], [x + 22, y - 28], [x + 36, y - 6]], '#7c3540');
+    line(g, [[x - 22, y - 28], [x + 22, y - 28]], '#fff', 6);
+    box(g, x - 37, y - 9, 74, 17, 4, CREAM);
+    fitText(g, 'TUOMO', x, y, 15, 66, INK);
+    box(g, x - 6, y + 11, 12, 16, 3, INK);
+    for (const d of [-18, 18]) box(g, x + d - 5, y + 12, 10, 9, 2, '#ffe27a');
+  } else if (kind === 'gifts') {
+    gift(g, x - 14, y + 14, 30, COLORS[0]);
+    gift(g, x + 17, y + 17, 24, COLORS[2]);
+    gift(g, x + 2, y - 12, 22, COLORS[4]);
+  } else if (kind === 'santa') santa(g, x, y - 2, 0.55);
+  else {
+    circle(g, x, y + 16, 19, '#fff');
+    circle(g, x, y - 9, 13, '#fff');
+    circle(g, x - 5, y - 12, 2, INK);
+    circle(g, x + 5, y - 12, 2, INK);
+    poly(g, [[x, y - 9], [x + 13, y - 6], [x, y - 5]], '#f0953c');
+    line(g, [[x - 11, y + 2], [x + 11, y + 2]], '#e4504a', 6);
+    box(g, x - 9, y - 33, 18, 14, 2, INK);
+    line(g, [[x - 14, y - 20], [x + 14, y - 20]], INK, 4);
+  }
+}
+/** Some rails have come loose and some points lead to a snowdrift. Tapping turns them; when all is right, the train does a lap. */
+function railway(env, r) {
+  const [turned, points] = env.twist ? [3, 3] : [3, 2];
+  const LAP = 1300;
+  const id = ([x, y]) => `${x},${y}`;
+  let track;
+  let sidings;
+  do {
+    const loop = railLoop(r);
+    const from = Math.floor(r() * loop.length);
+    const cells = [...loop.slice(from), ...loop.slice(0, from)];
+    const dir = (a, b) => STEPS.findIndex(([x, y]) => a[0] + x === b[0] && a[1] + y === b[1]);
+    const n = cells.length;
+    track = cells.map((c, i) => ({ c, a: dir(c, cells[(i + n - 1) % n]), b: dir(c, cells[(i + 1) % n]), period: 1, need: 0, at: -999 }));
+    // The train stands on the first cell and the two behind it, so those are never broken.
+    const free = shuffle(track.slice(1, -2), r);
+    const used = new Set(cells.map(id));
+    sidings = [];
+    for (const k of free) {
+      if (sidings.length === points) break;
+      const out = shuffle([0, 1, 2, 3], r).find((d) => {
+        const [x, y] = [k.c[0] + STEPS[d][0], k.c[1] + STEPS[d][1]];
+        return x >= 0 && x < 4 && y >= 0 && y < 5 && !used.has(id([x, y]));
+      });
+      if (out === undefined) continue;
+      const end = [k.c[0] + STEPS[out][0], k.c[1] + STEPS[out][1]];
+      used.add(id(end));
+      sidings.push({ c: end, side: (out + 2) % 4 });
+      Object.assign(k, { out, period: 2, need: 1 });
+    }
+    for (const k of free.filter((f) => f.out === undefined).slice(0, turned)) {
+      k.period = (k.a + 2) % 4 === k.b ? 2 : 4;
+      k.need = k.period === 2 ? 1 : 1 + Math.floor(r() * 2);
+    }
+  } while (sidings.length < points);
+  const loose = track.filter((k) => k.period > 1);
+  const taken = new Set([...track, ...sidings].map((k) => id(k.c)));
+  const kinds = shuffle(['tree', 'house', 'gifts', 'santa', 'tree', 'snowman', 'house', 'tree'], r);
+  const decor = [];
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 4; x++) if (!taken.has(id([x, y]))) decor.push({ c: [x, y], kind: kinds[decor.length % kinds.length] });
+  decor[Math.floor(r() * decor.length)].kind = 'station';
+
+  let solved = null;
+  let touched = false;
+  const right = () => loose.filter((k) => !k.need).length;
+  const where = (s) => {
+    const n = track.length;
+    const i = ((Math.floor(s) % n) + n) % n;
+    const k = track[i];
+    const [x, y] = cellAt(k.c);
+    const [px, py, turn] = railPoint(k.a, k.b, s - Math.floor(s));
+    return [x + px, y + py, turn];
+  };
+  return {
+    quality: () => right() / loose.length,
+    down(x, y) {
+      if (solved !== null) return;
+      const k = loose.find((l) => { const [cx, cy] = cellAt(l.c); return Math.abs(x - cx) <= CELL / 2 && Math.abs(y - cy) <= CELL / 2; });
+      if (!k) return;
+      touched = true;
+      const was = k.need;
+      k.need = (k.need + k.period - 1) % k.period;
+      k.at = env.time();
+      if (!k.need) env.good();
+      else if (!was) env.oops();
+      else env.sfx('swish');
+      env.progress(right() / loose.length);
+      if (right() === loose.length) { solved = env.time(); env.sfx('toot'); }
+    },
+    update(t) { if (solved !== null && t >= solved + LAP) env.finish(); },
+    draw(g, t) {
+      g.fillStyle = '#6b3f2a'; // the table
+      g.fillRect(0, 0, W, H);
+      box(g, 5, 68, W - 10, 436, 16, '#e8effc');
+      for (let i = 0; i < 26; i++) circle(g, 18 + ((i * 97) % 326), 82 + ((i * 151) % 410), 2 + (i % 3), '#fff');
+      // one light on the string for every piece to fix
+      line(g, Array.from({ length: 13 }, (_, i) => [i * 30, 14 + Math.sin((i / 12) * Math.PI) * 14]), '#24603f', 4);
+      loose.forEach((k, i) => {
+        const p = (i + 1) / (loose.length + 1);
+        bulb(g, p * W, 40 + Math.sin(p * Math.PI) * 14, i >= right(), COLORS[i % 6]);
+      });
+      for (const d of decor) scenery(g, d.kind, ...cellAt(d.c), t);
+      for (const s of sidings) {
+        const [x, y] = cellAt(s.c);
+        g.save();
+        g.translate(x, y);
+        rails(g, s.side, (s.side + 2) % 4, { upTo: 0.42 });
+        g.restore();
+        const [dx, dy] = STEPS[s.side];
+        for (const [a, b, q] of [[-15, 9, 17], [15, 9, 17], [0, -2, 22], [0, 14, 18]]) circle(g, x - dx * 10 + a, y - dy * 10 + b + 2, q, '#b9c9e6');
+        for (const [a, b, q] of [[-15, 9, 16], [15, 9, 16], [0, -2, 21], [0, 14, 17]]) circle(g, x - dx * 10 + a, y - dy * 10 + b, q, '#fff');
+        mark(g, false, x - dx * 10, y - dy * 10 + 3, 11);
+      }
+      for (const k of track) {
+        const [x, y] = cellAt(k.c);
+        g.save();
+        g.translate(x, y);
+        if (k.period > 1) { circle(g, 0, 0, 41, '#c9a24a'); circle(g, 0, 0, 37, '#f6dc9a'); }
+        if (k.out !== undefined) {
+          rails(g, k.a, k.need ? k.b : k.out, { steel: '#cdb98a', wood: '#e6cc90' });
+          rails(g, k.a, k.need ? k.out : k.b);
+          const [px, py, turn] = railPoint(k.a, k.need ? k.out : k.b, 0.6);
+          g.translate(px, py);
+          g.rotate(turn);
+          const pop = 1 + Math.max(0, 1 - (t - k.at) / 150) * 0.5;
+          poly(g, [[15 * pop, 0], [-9 * pop, -12 * pop], [-9 * pop, 12 * pop]], '#e4504a');
+        } else {
+          g.rotate(-(k.need + clamp(1 - (t - k.at) / 120)) * (Math.PI / 2));
+          rails(g, k.a, k.b);
+        }
+        g.restore();
+      }
+      const p = solved === null ? 0 : clamp((t - solved) / LAP);
+      const s = 0.62 + track.length * (p * p * (3 - 2 * p));
+      for (const i of [2, 1, 0]) {
+        const [x, y, turn] = where(s - i * 0.6);
+        g.save();
+        g.translate(x, y);
+        g.rotate(turn);
+        box(g, -21, -15, 42, 30, 7, ['#e4504a', '#37a878', '#4a93e0'][i]);
+        if (!i) { box(g, 14, -10, 13, 20, 5, '#f0b434'); circle(g, 11, 0, 6, INK); } // the engine
+        g.restore();
+        if (i) gift(g, x, y - 3, 19, COLORS[i + 2]);
+        else {
+          const [fx, fy] = [x + Math.cos(turn) * 11, y + Math.sin(turn) * 11];
+          for (let j = 0; j < 3; j++) { const a = (t / 700 + j / 3) % 1; circle(g, fx + a * 8, fy - 6 - a * 30, 4 + a * 6, `rgba(150,165,200,${0.7 * (1 - a)})`); }
+          elf(g, x - Math.cos(turn) * 8, y - Math.sin(turn) * 8 - 8, 0.33, { color: env.color, t: solved === null ? 0 : t });
+        }
+      }
+      if (!touched) {
+        const k = loose.find((l) => l.out === undefined);
+        const [x, y] = cellAt(k.c);
+        finger(g, x + 4, y + 4 + Math.abs(Math.sin(t / 160)) * 10, Math.sin(t / 80) > 0);
+      }
+      if (solved !== null) text(g, 'TOOT TOOT!', W / 2, 40, 42, '#ffd84f', { outline: INK });
+    },
+  };
+}
+
+// ---------- Elina-muori's Porridge ----------
+/** A milk carton standing on (x, y), or tipped over so that it pours from exactly (x, y). */
+function milkCarton(g, x, y, left, tipped, wobble = 0) {
+  g.save();
+  if (tipped) { g.translate(x + 38, y - 24); g.rotate(-2.1 + wobble); } else g.translate(x, y - 30);
+  box(g, -19, -22, 38, 52, 4, '#fff');
+  box(g, -19, 4, 38, 26, 4, '#4a93e0');
+  poly(g, [[-19, -20], [19, -20], [11, -38], [-11, -38]], '#dbe6f7');
+  box(g, -12, -46, 24, 10, 2, '#4a93e0');
+  text(g, 'MILK', 0, -7, 13, '#2b5fa8');
+  circle(g, -7, 17, 6, '#fff');
+  circle(g, 8, 20, 5, '#fff');
+  if (left < 0.99) box(g, 13, 26 - 44 * left, 4, 44 * left, 2, '#8fd6ff'); // how much is left
+  g.restore();
+}
+function muori(g, x, y, t, happy) {
+  const stir = Math.sin(t / 170);
+  line(g, [[x - 26, y + 18], [x - 58, y - 2 + stir * 4]], '#a478dc', 13);
+  line(g, [[x - 100 + stir * 12, y + 62], [x - 58, y - 8 + stir * 4]], '#a8683a', 7); // the ladle
+  circle(g, x - 58, y - 2 + stir * 4, 9, '#f7cda8');
+  box(g, x - 34, y - 2, 68, 132, 28, '#a478dc');
+  box(g, x - 25, y + 34, 50, 90, 10, CREAM);
+  fitText(g, 'ELINA', x, y + 56, 17, 44, '#b3303c');
+  ornament(g, 'heart', x, y + 82, 9);
+  circle(g, x, y - 26, 33, '#e4504a'); // headscarf
+  for (const [a, b] of [[-23, -40], [-9, -53], [9, -53], [23, -40]]) circle(g, x + a, y + b, 3, '#fff');
+  poly(g, [[x, y + 4], [x - 15, y + 17], [x - 4, y + 19]], '#c03a35');
+  poly(g, [[x, y + 4], [x + 15, y + 17], [x + 4, y + 19]], '#c03a35');
+  circle(g, x, y - 22, 24, '#f7cda8');
+  for (const d of [-1, 1]) {
+    circle(g, x + d * 11, y - 38, 8, '#e3e6ee');
+    circle(g, x + d * 10, y - 23, 9, '#7d89a8');
+    circle(g, x + d * 10, y - 23, 7, '#fff');
+    circle(g, x + d * 10 - 2, y - 22, 3, INK);
+    circle(g, x + d * 16, y - 11, 4, '#ee9d80');
+  }
+  g.beginPath();
+  g.arc(x, y - 12, happy ? 8 : 5, 0.1, Math.PI - 0.1);
+  g.strokeStyle = INK;
+  g.lineWidth = 3;
+  g.stroke();
+}
+/** Drag cartons over the pot. An open carton pours until it is let go, also beside the pot. Shaking pours faster. */
+function porridge(env, r) {
+  const NEED = 4; // cartons of milk; the shelf has 6, so a little may be spilled
+  const SHELF = 128;
+  const RIM = 372;
+  const cartons = Array.from({ length: 6 }, (_, i) => ({ home: 35 + i * 58, left: 1, open: false, spilled: false, gone: null }));
+  const phase = r() * 6;
+  const side = r() < 0.5 ? -1 : 1;
+  const pot = (t) => 132 + (env.twist ? Math.sin(phase + side * (t / 620) * env.speed) * 34 : 0);
+  let held = null;
+  let hx = 0;
+  let hy = 0;
+  let shake = 0;
+  let last = 0;
+  let poured = 0;
+  let flow = null; // where the milk goes right now: 'pot' or 'floor'
+  const puddles = [];
+  const quality = () => clamp(poured / NEED);
+  const place = (x, y) => { hx = clamp(x, 10, W - 10); hy = clamp(y, 60, 300); }; // stays above the pot, also when the finger goes lower
+  const letGo = () => { if (held) held.open = false; held = null; flow = null; };
+  return {
+    quality,
+    down(x, y) {
+      if (held || y > SHELF + 40) return;
+      const c = cartons.filter((k) => k.left > 0).sort((a, b) => Math.abs(a.home - x) - Math.abs(b.home - x))[0];
+      if (!c || Math.abs(c.home - x) > 44) return;
+      held = c;
+      shake = 0;
+      place(x, y);
+      env.sfx('swish');
+    },
+    move(x, y) {
+      if (!held) return;
+      const [ox, oy] = [hx, hy];
+      place(x, y);
+      if (held.open) shake += dist(ox, oy, hx, hy);
+    },
+    up: letGo,
+    update(t) {
+      const dt = clamp(t - last, 0, 100);
+      last = t;
+      flow = null;
+      if (held) {
+        const over = Math.abs(hx - pot(t)) < 84;
+        if (!held.open && over && hy > 190) held.open = true;
+        if (held.open) {
+          const amount = Math.min(held.left, dt / 330, dt / 950 + shake / 1300);
+          held.left -= amount;
+          if (over) { poured += amount; flow = 'pot'; } else {
+            flow = 'floor';
+            if (!held.spilled) { held.spilled = true; env.oops(); }
+            if (!puddles.length || Math.abs(puddles.at(-1) - hx) > 14) puddles.push(hx);
+          }
+          if (held.left < 0.001) {
+            held.left = 0;
+            held.gone = { x: hx, y: hy, at: t };
+            if (over) env.good();
+            letGo();
+          }
+        }
+        shake = 0;
+      }
+      if (poured > NEED - 0.001) poured = NEED;
+      env.progress(quality());
+      if (poured === NEED || cartons.every((c) => !c.left)) env.finish();
+    },
+    draw(g, t) {
+      const full = quality();
+      const px = pot(t);
+      room(g, '#3f6f73', '#6b4630');
+      box(g, 0, SHELF, W, 13, 4, '#a8683a');
+      for (const x of [30, W - 42]) box(g, x, SHELF + 13, 12, 18, 3, '#8a5a3c');
+      cartons.forEach((c) => { if (c.left && c !== held) milkCarton(g, c.home, SHELF, c.left, false); });
+      muori(g, 292, 312, t, full > 0.4);
+      box(g, 18, 462, 238, 60, 8, '#23252f'); // the stove
+      for (let i = 0; i < 9; i++) poly(g, [[px - 72 + i * 18 - 8, 466], [px - 72 + i * 18, 448 - Math.abs(Math.sin(t / 90 + i * 2)) * 10], [px - 72 + i * 18 + 8, 466]], i % 2 ? '#ffd84f' : '#f0953c');
+      for (const x of puddles) { g.beginPath(); g.ellipse(x, 492, 26, 8, 0, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); }
+      // the pot, with a window that shows the porridge rising
+      line(g, [[px - 100, 396], [px + 100, 396]], '#4c5570', 14);
+      box(g, px - 90, RIM, 180, 82, 22, '#7d89a8');
+      box(g, px - 64, RIM + 16, 128, 54, 12, '#3a4263');
+      const rise = 8 + 46 * full;
+      box(g, px - 64, RIM + 70 - rise, 128, rise, 10, '#fff6e0');
+      for (let i = 0; i < 6; i++) circle(g, px - 50 + i * 20, RIM + 66 - ((t / 26 + i * 37) % rise), 3, '#e6d3a5');
+      g.beginPath();
+      g.ellipse(px, RIM + 2, 90, 15, 0, 0, Math.PI * 2);
+      g.fillStyle = '#a9b4cd';
+      g.fill();
+      g.beginPath();
+      g.ellipse(px, RIM + 3, 80, 11, 0, 0, Math.PI * 2);
+      g.fillStyle = '#fff6e0';
+      g.fill();
+      for (let i = 0; i < 5; i++) { const a = (t / 500 + i * 0.37) % 1; circle(g, px - 56 + i * 28, RIM + 3 - a * 5, 2 + a * 6, `rgba(255,255,255,${1 - a})`); }
+      if (full === 1) { circle(g, px, RIM + 1, 8, '#ffd84f'); for (let i = 0; i < 10; i++) circle(g, px - 45 + i * 10, RIM + 3 + (i % 3) * 3 - 3, 2, '#9a5a2a'); } // butter and cinnamon
+      if (flow) {
+        const to = flow === 'pot' ? RIM + 2 : 490;
+        line(g, [[hx, hy], [hx + Math.sin(t / 40) * 2, to]], '#fff', 12);
+        for (let i = 0; i < 4; i++) circle(g, hx - 18 + i * 12, to - Math.abs(Math.sin(t / 60 + i)) * 14, 4, '#fff');
+      }
+      for (const { gone } of cartons) { // empty ones fly over the shoulder
+        const a = gone ? (t - gone.at) / 500 : 1;
+        if (a >= 1) continue;
+        g.save();
+        g.translate(gone.x + 38 + a * 240, gone.y - 24 - Math.sin(a * 2.4) * 110 + a * 60);
+        g.rotate(-2.1 + a * 9);
+        milkCarton(g, 0, 30, 0, false);
+        g.restore();
+      }
+      if (held) milkCarton(g, hx, held.open ? hy : hy + 30, held.left, held.open, held.open ? Math.sin(t / 45) * 0.07 : 0);
+      else if (!poured) {
+        const p = Math.min(1, ((t % 1300) / 1300) * 1.3);
+        finger(g, 93 + (px - 93) * p, 100 + 170 * p, true);
+      }
+      if (held?.open && poured < 1.2) text(g, 'SHAKE IT!', W / 2, 180, 32, '#ffd84f', { outline: INK });
+      if (full === 1) text(g, 'YUM!', px, 300, 54, '#ffd84f', { outline: INK });
+    },
+  };
+}
+
+const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge };
 export const makeGame = (id, env) => MAKERS[id](env, seeded(env.seed));
