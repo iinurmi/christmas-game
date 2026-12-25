@@ -1,7 +1,8 @@
 // Screens, the live connection and the minigame runner.
-import { CHARACTERS, COLORS, CREAM, H, INK, W, box, elf, fitText, poly, setMyCharacter, star, text } from './art.js';
+import { CHARACTERS, COLORS, CREAM, H, INK, W, box, elf, fitText, poly, setMyCharacter, star, text, trophy } from './art.js';
 import { isSoundOn, setMusic, setSound, setTempo, sfx, unlock } from './audio.js';
 import { INFO, cardText, drawGuide, makeGame } from './games.js';
+import { drawPodium, podiumCues, podiumLength } from './podium.js';
 
 const main = document.getElementById('main');
 const $ = (id) => document.getElementById(id);
@@ -57,6 +58,7 @@ function dropSeat(message) {
   seat = null;
   state = null;
   round = null;
+  podium = null;
   sessionStorage.removeItem('tr-seat');
   localStorage.removeItem('tr-seat');
   setMusic(false);
@@ -147,6 +149,14 @@ function elfCanvas(size, opts, cls = 'elf') {
   c.width = c.height = size * dpr;
   c.style.width = c.style.height = `${size}px`;
   elves.add({ c, opts, scale: (size * dpr) / 170 });
+  return c;
+}
+function trophyCanvas(place, size) {
+  const c = h('canvas', { class: 'trophy', role: 'img', 'aria-label': ['Gold', 'Silver', 'Bronze'][place - 1] + ' trophy' });
+  const dpr = Math.min(3, devicePixelRatio || 1);
+  c.width = c.height = size * dpr;
+  c.style.width = c.style.height = `${size}px`;
+  trophy(c.getContext('2d'), place, c.width / 2, c.height * 0.53, c.height / 116);
   return c;
 }
 function animateElves(t) {
@@ -257,20 +267,53 @@ function lobby() {
 const ranked = () => [...state.players].filter((p) => !p.waiting).sort((a, b) => b.score - a.score || b.wins - a.wins);
 const scoreRow = (p, small, extra) => h('li', { class: p.id === state.you ? 'me' : '' },
   elfCanvas(crowded() ? 38 : 52, { ...looks(p), mood: extra.mood }), h('span', { class: 'name' }, p.name, small ? h('small', {}, small) : null),
-  h('span', { class: 'plus' }, extra.plus || ''), h('span', { class: 'total' }, String(p.score)));
+  h('span', { class: 'plus' }, extra.plus || ''), extra.secret ? null : h('span', { class: 'total' }, String(p.score)));
 
 function scores() {
   const r = state.round;
+  // After the last round the totals stay secret, so they don't give the podium away.
+  const secret = r.index === r.total - 1 && ranked().length > 1;
+  const list = secret ? ranked().sort((a, b) => b.points - a.points || a.name.localeCompare(b.name)) : ranked();
   const best = Math.max(...state.players.map((p) => p.points || 0));
   show(`Round ${r.index + 1} of ${r.total}`,
     h('h2', {}, INFO[r.game].title + (r.times > 1 ? ` (${r.times}× points)` : '')),
-    h('ol', { class: crowded() ? 'scores crowd' : 'scores' }, ranked().map((p) => scoreRow(p, null, { plus: `+${p.points}`, mood: p.points >= 50 || (p.points && p.points === best) ? 'happy' : 'sad' }))),
+    h('ol', { class: crowded() ? 'scores crowd' : 'scores' }, list.map((p) => scoreRow(p, null, { secret, plus: `+${p.points}`, mood: p.points >= 50 || (p.points && p.points === best) ? 'happy' : 'sad' }))),
     h('p', { class: 'lead' }, r.index === r.total - 2 ? 'Last round next. Triple points!' : r.index < r.total - 1 ? 'Next job coming up' : 'Counting the presents'));
+}
+
+/** Everyone who played this game. Someone who joined after it ended has no award. */
+const finishers = () => ranked().filter((p) => state.awards[p.id]);
+
+let podium = null;
+function startPodium() {
+  const players = finishers().slice(0, 3);
+  const canvas = h('canvas', { role: 'img', 'aria-label': players.map((p, i) => `${i + 1}. ${p.name}`).join(', ') });
+  const stage = h('div', { id: 'stage' }, canvas);
+  const self = { gameNo: state.gameNo, players, canvas, stage, start: null, played: 0, cues: podiumCues(players.length) };
+  // Someone may still be tapping from the last minigame.
+  stage.addEventListener('click', () => { if (podium === self && performance.now() - self.start > 1000) endPodium(); });
+  show('', stage, h('button', { type: 'button', class: 'quiet skip', onclick: endPodium }, 'Skip to scores'));
+  main.className = 'playing';
+  podium = self;
+}
+function endPodium() {
+  podium = null;
+  finalScreen();
+}
+function runPodium(self, now) {
+  self.start ??= now;
+  const t = now - self.start;
+  if (t >= podiumLength(self.players.length)) return endPodium();
+  // After the page was in the background, only the latest sound plays.
+  const due = self.cues.filter((c) => c.at <= t).length;
+  if (due > self.played) { self.played = due; sfx(self.cues[due - 1].sound); }
+  drawPodium(fitCanvas(self.stage, self.canvas), self.players, t, now);
 }
 
 function finalScreen() {
   const list = ranked();
   const winner = list[0];
+  const prizes = finishers().length > 1 ? finishers().slice(0, 3) : [];
   let best = null;
   if (list.length === 1 && winner.id === state.you) {
     best = Math.max(winner.score, Number(localStorage.getItem('tr-best')) || 0);
@@ -280,7 +323,10 @@ function finalScreen() {
     elfCanvas(150, { ...looks(winner), prop: 'stars' }, 'hero'),
     h('h2', {}, list.length === 1 ? `${winner.score} points` : `${winner.name} wins!`),
     best !== null ? h('p', { class: 'lead' }, best > winner.score ? `Your best is ${best}` : 'Your best so far!') : null,
-    h('ol', { class: crowded() ? 'scores crowd' : 'scores' }, list.map((p) => scoreRow(p, state.awards[p.id], { mood: 'happy' }))),
+    h('ol', { class: crowded() ? 'scores crowd' : 'scores' }, list.map((p) => {
+      const place = prizes.indexOf(p) + 1;
+      return scoreRow(p, state.awards[p.id], { mood: 'happy', plus: place ? trophyCanvas(place, crowded() ? 34 : 46) : null });
+    })),
     h('div', { class: 'stack' },
       isHost() ? h('button', { type: 'button', class: 'main', onclick: startGame }, 'Play again')
         : h('p', { class: 'lead' }, `Waiting for ${hostName()} to start again`),
@@ -291,6 +337,8 @@ function finalScreen() {
 function render(before) {
   const me = state.players.find((p) => p.id === state.you);
   const changed = before?.phase !== state.phase;
+  if (podium && state.phase === 'final' && podium.gameNo === state.gameNo) return; // someone came or left: keep the show going
+  podium = null;
   if (state.phase === 'play' && !me.waiting) {
     const key = `${state.gameNo}:${state.round.index}`;
     if (round?.key !== key) beginRound(key, me);
@@ -305,8 +353,10 @@ function render(before) {
   if (state.phase === 'lobby') lobby();
   else if (state.phase === 'scores') scores();
   else {
-    finalScreen();
     setTempo(1);
+    // Reloading the page or joining later goes straight to the scores.
+    if (before && changed && finishers().length > 1) return startPodium();
+    finalScreen();
     if (changed) sfx('finale');
   }
 }
@@ -418,9 +468,9 @@ function drawBonus(g, now, left) {
   text(g, 'Double points', W / 2, H / 2 + 52, 34, '#ffe27a', { outline: INK });
 }
 
-function drawRound(self, now) {
-  const { canvas, r, game } = self;
-  const room = self.stage.getBoundingClientRect();
+/** Fills the stage with the canvas and returns its pen, set to W x H units. */
+function fitCanvas(stage, canvas) {
+  const room = stage.getBoundingClientRect();
   const scale = Math.min(room.width / W, room.height / H);
   const dpr = Math.min(2, devicePixelRatio || 1);
   const pw = Math.round(W * scale * dpr);
@@ -433,6 +483,12 @@ function drawRound(self, now) {
   }
   const g = canvas.getContext('2d');
   g.setTransform(pw / W, 0, 0, ph / H, 0, 0);
+  return g;
+}
+
+function drawRound(self, now) {
+  const { r, game } = self;
+  const g = fitCanvas(self.stage, self.canvas);
   const t = self.time();
   const info = INFO[r.game];
 
@@ -500,6 +556,7 @@ function drawRound(self, now) {
 function frame(now) {
   requestAnimationFrame(frame);
   if (round) drawRound(round, now);
+  if (podium) runPodium(podium, now);
   animateElves(now);
 }
 requestAnimationFrame(frame);

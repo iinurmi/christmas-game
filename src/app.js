@@ -12,6 +12,7 @@ const STATIC = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', JS],
   '/games.js': ['games.js', JS],
+  '/podium.js': ['podium.js', JS],
   '/art.js': ['art.js', JS],
   '/audio.js': ['audio.js', JS],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],

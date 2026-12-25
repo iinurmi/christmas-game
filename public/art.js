@@ -413,3 +413,73 @@ export function ornament(g, kind, x, y, s) {
     }
   }
 }
+
+const METAL = {
+  1: { main: '#f5c84c', dark: '#c78d1c', light: '#fff0ad' },
+  2: { main: '#cfd8e8', dark: '#8d9ab5', light: '#ffffff' },
+  3: { main: '#cf8449', dark: '#8f5228', light: '#f3bd8b' },
+};
+/** The prizes, about 100 units tall around x, y: 1 is a golden star cup, 2 a silver bell and 3 a bronze gingerbread elf. */
+export function trophy(g, place, x, y, s) {
+  const { main, dark, light } = METAL[place];
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  // stand
+  box(g, -27, 34, 54, 17, 4, INK);
+  box(g, -15, 38, 30, 8, 2, main);
+  box(g, -19, 27, 38, 9, 4, dark);
+  if (place === 1) {
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.arc(side * 30, -22, 13, 0, Math.PI * 2);
+      g.strokeStyle = dark;
+      g.lineWidth = 7;
+      g.stroke();
+    }
+    box(g, -5, 8, 10, 22, 3, dark);
+    g.beginPath();
+    g.moveTo(-33, -44);
+    g.lineTo(33, -44);
+    g.quadraticCurveTo(33, 14, 0, 16);
+    g.quadraticCurveTo(-33, 14, -33, -44);
+    g.fillStyle = main;
+    g.fill();
+    box(g, -37, -51, 74, 11, 5, light);
+    star(g, 0, -17, 18, '#d8433d');
+  } else if (place === 2) {
+    circle(g, 0, 21, 8, dark);
+    g.beginPath();
+    g.moveTo(-34, 14);
+    g.quadraticCurveTo(-24, 4, -24, -14);
+    g.arc(0, -14, 24, Math.PI, 0);
+    g.quadraticCurveTo(24, 4, 34, 14);
+    g.closePath();
+    g.fillStyle = main;
+    g.fill();
+    box(g, -37, 9, 74, 9, 4, dark);
+    line(g, [[-14, -14], [-13, -4]], light, 6);
+    // bow
+    poly(g, [[0, -39], [-25, -52], [-25, -27]], '#d8433d');
+    poly(g, [[0, -39], [25, -52], [25, -27]], '#d8433d');
+    circle(g, 0, -39, 7, '#a92f2b');
+  } else {
+    line(g, [[-7, 8], [-13, 23]], main, 15);
+    line(g, [[7, 8], [13, 23]], main, 15);
+    line(g, [[-26, -14], [26, -14]], main, 14);
+    box(g, -14, -20, 28, 34, 11, main);
+    circle(g, 0, -29, 15, main);
+    poly(g, [[-14, -37], [14, -37], [5, -57]], dark);
+    circle(g, 5, -56, 4, light);
+    // icing
+    line(g, [[-14, -37], [14, -37]], light, 5);
+    circle(g, -5, -29, 2, INK);
+    circle(g, 5, -29, 2, INK);
+    line(g, [[-5, -23], [0, -20], [5, -23]], light, 2.5);
+    circle(g, 0, -8, 2.8, light);
+    circle(g, 0, 2, 2.8, light);
+    line(g, [[-27, -19], [-27, -9]], light, 3);
+    line(g, [[27, -19], [27, -9]], light, 3);
+  }
+  g.restore();
+}

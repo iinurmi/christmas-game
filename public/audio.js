@@ -122,6 +122,13 @@ const SFX = {
   win: () => run([72, 76, 79, 84], 0.08, { vol: 0.25 }),
   fail: () => run([64, 61, 58, 52], 0.13, { type: 'sawtooth', vol: 0.09, len: 0.2 }),
   bonus: () => run([79, 84, 88, 91, 88, 91, 96], 0.09, { type: 'square', vol: 0.09, len: 0.22 }),
+  drumroll: () => {
+    for (let i = 0; i < 36; i++) {
+      const at = ac.currentTime + i * 0.05;
+      hiss(at, 0.06, 0.05 + i * 0.004, 1400);
+      tone(150, at, 0.05, { vol: 0.05 + i * 0.003, to: 90 });
+    }
+  },
   finale: () => run([67, 72, 76, 79, 76, 79, 84, 88], 0.11, { vol: 0.28, len: 0.35 }),
 };
 export function sfx(name) {

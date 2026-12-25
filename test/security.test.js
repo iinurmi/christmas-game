@@ -82,7 +82,7 @@ test('works under a sub-path', async () => {
 });
 
 test('guardrails: no unsafe HTML, no root-absolute links, no packages', () => {
-  for (const f of ['app.js', 'games.js', 'art.js', 'audio.js']) {
+  for (const f of ['app.js', 'games.js', 'podium.js', 'art.js', 'audio.js']) {
     const src = read(`public/${f}`);
     assert.doesNotMatch(src, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/, f);
     assert.doesNotMatch(src, /fetch\(\s*['"`]\//, f);

@@ -63,6 +63,8 @@ ul.elves.crowd { grid-template-columns: repeat(4, 1fr); gap: 6px; font-size: 14p
 
 #stage { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; }
 #stage canvas { display: block; border-radius: 18px; }
+button.skip { align-self: center; margin-top: 8px; }
+canvas.trophy { display: block; }
 .track { height: 9px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; margin-bottom: 6px; }
 .track i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); transition: transform .2s; border-radius: 5px; }
 
