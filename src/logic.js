@@ -35,6 +35,7 @@ export const GAMES = {
   candy: { ms: 7000, minMs: 1300, timed: true },
   traffic: { ms: 8500, minMs: 3000, timed: false },
   railway: { ms: 10500, minMs: 1500, timed: true }, // includes the train's 1.3 second lap
+  porridge: { ms: 9000, minMs: 1300, timed: true },
 };
 
 export function cleanName(input) {

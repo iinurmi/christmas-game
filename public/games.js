@@ -178,7 +178,8 @@ export const INFO = {
   hockey: { title: 'Gingerbread Hockey', verb: 'SHOOT!', line: 'swipe to score', change: 'Bigger goalie!', fail: 'snow', win: 'What a shot!', lose: 'Iced out!' },
   candy: { title: 'Candy Cruncher', verb: 'EAT!', line: 'tap tap tap', change: 'Bigger box!', fail: 'ribbon', win: 'Sugar rush!', lose: 'Tummy ache!' },
   traffic: { title: 'Christmas Traffic', verb: 'DODGE!', line: 'the traffic', change: 'Icy road!', fail: 'snow', win: 'Home for Christmas!', lose: 'Honk honk!' },
-  railway: { title: 'Toy Railway', verb: 'REPAIR!', line: 'tap the rails', change: 'More switches!', fail: 'snow', win: 'All aboard!', lose: 'Off the rails!' },
+  railway: { title: "Tuomo Tonttu's Railway", verb: 'REPAIR!', line: "Tuomo Tonttu's railway", change: 'More switches!', fail: 'snow', win: 'All aboard!', lose: 'Off the rails!' },
+  porridge: { title: "Elina-muori's Porridge", verb: 'ADD MILK!', line: 'for Elina-muori', change: 'The pot moves!', fail: 'snow', win: 'Creamy!', lose: 'Spilled milk!' },
 };
 /** What the card says. `seenOther`: this player has already played the other version in this room. */
 export function cardText(id, twist, seenOther) {
@@ -1676,7 +1677,7 @@ function traffic(env, r) {
   };
 }
 
-// ---------- Toy Railway ----------
+// ---------- Tuomo Tonttu's Railway ----------
 const CELL = 84;
 const STEPS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // up, right, down, left
 const cellAt = ([cx, cy]) => [12 + (cx + 0.5) * CELL, 76 + (cy + 0.5) * CELL];
@@ -1745,6 +1746,15 @@ function scenery(g, kind, x, y, t) {
     box(g, x - 7, y + 10, 14, 22, 6, '#5c3320');
     for (const d of [-16, 16]) box(g, x + d - 5, y + 4, 10, 10, 2, '#ffe27a');
     circle(g, x, y - 13, 4, '#e4504a');
+  } else if (kind === 'station') {
+    box(g, x - 34, y + 26, 68, 8, 3, '#8f98ad');
+    box(g, x - 27, y - 8, 54, 35, 3, '#e4504a');
+    poly(g, [[x - 36, y - 6], [x - 22, y - 28], [x + 22, y - 28], [x + 36, y - 6]], '#7c3540');
+    line(g, [[x - 22, y - 28], [x + 22, y - 28]], '#fff', 6);
+    box(g, x - 37, y - 9, 74, 17, 4, CREAM);
+    fitText(g, 'TUOMO', x, y, 15, 66, INK);
+    box(g, x - 6, y + 11, 12, 16, 3, INK);
+    for (const d of [-18, 18]) box(g, x + d - 5, y + 12, 10, 9, 2, '#ffe27a');
   } else if (kind === 'gifts') {
     gift(g, x - 14, y + 14, 30, COLORS[0]);
     gift(g, x + 17, y + 17, 24, COLORS[2]);
@@ -1801,6 +1811,7 @@ function railway(env, r) {
   const kinds = shuffle(['tree', 'house', 'gifts', 'santa', 'tree', 'snowman', 'house', 'tree'], r);
   const decor = [];
   for (let y = 0; y < 5; y++) for (let x = 0; x < 4; x++) if (!taken.has(id([x, y]))) decor.push({ c: [x, y], kind: kinds[decor.length % kinds.length] });
+  decor[Math.floor(r() * decor.length)].kind = 'station';
 
   let solved = null;
   let touched = false;
@@ -1899,5 +1910,166 @@ function railway(env, r) {
   };
 }
 
-const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway };
+// ---------- Elina-muori's Porridge ----------
+/** A milk carton standing on (x, y), or tipped over so that it pours from exactly (x, y). */
+function milkCarton(g, x, y, left, tipped, wobble = 0) {
+  g.save();
+  if (tipped) { g.translate(x + 38, y - 24); g.rotate(-2.1 + wobble); } else g.translate(x, y - 30);
+  box(g, -19, -22, 38, 52, 4, '#fff');
+  box(g, -19, 4, 38, 26, 4, '#4a93e0');
+  poly(g, [[-19, -20], [19, -20], [11, -38], [-11, -38]], '#dbe6f7');
+  box(g, -12, -46, 24, 10, 2, '#4a93e0');
+  text(g, 'MILK', 0, -7, 13, '#2b5fa8');
+  circle(g, -7, 17, 6, '#fff');
+  circle(g, 8, 20, 5, '#fff');
+  if (left < 0.99) box(g, 13, 26 - 44 * left, 4, 44 * left, 2, '#8fd6ff'); // how much is left
+  g.restore();
+}
+function muori(g, x, y, t, happy) {
+  const stir = Math.sin(t / 170);
+  line(g, [[x - 26, y + 18], [x - 58, y - 2 + stir * 4]], '#a478dc', 13);
+  line(g, [[x - 100 + stir * 12, y + 62], [x - 58, y - 8 + stir * 4]], '#a8683a', 7); // the ladle
+  circle(g, x - 58, y - 2 + stir * 4, 9, '#f7cda8');
+  box(g, x - 34, y - 2, 68, 132, 28, '#a478dc');
+  box(g, x - 25, y + 34, 50, 90, 10, CREAM);
+  fitText(g, 'ELINA', x, y + 56, 17, 44, '#b3303c');
+  ornament(g, 'heart', x, y + 82, 9);
+  circle(g, x, y - 26, 33, '#e4504a'); // headscarf
+  for (const [a, b] of [[-23, -40], [-9, -53], [9, -53], [23, -40]]) circle(g, x + a, y + b, 3, '#fff');
+  poly(g, [[x, y + 4], [x - 15, y + 17], [x - 4, y + 19]], '#c03a35');
+  poly(g, [[x, y + 4], [x + 15, y + 17], [x + 4, y + 19]], '#c03a35');
+  circle(g, x, y - 22, 24, '#f7cda8');
+  for (const d of [-1, 1]) {
+    circle(g, x + d * 11, y - 38, 8, '#e3e6ee');
+    circle(g, x + d * 10, y - 23, 9, '#7d89a8');
+    circle(g, x + d * 10, y - 23, 7, '#fff');
+    circle(g, x + d * 10 - 2, y - 22, 3, INK);
+    circle(g, x + d * 16, y - 11, 4, '#ee9d80');
+  }
+  g.beginPath();
+  g.arc(x, y - 12, happy ? 8 : 5, 0.1, Math.PI - 0.1);
+  g.strokeStyle = INK;
+  g.lineWidth = 3;
+  g.stroke();
+}
+/** Drag cartons over the pot. An open carton pours until it is let go, also beside the pot. Shaking pours faster. */
+function porridge(env, r) {
+  const NEED = 4; // cartons of milk; the shelf has 6, so a little may be spilled
+  const SHELF = 128;
+  const RIM = 372;
+  const cartons = Array.from({ length: 6 }, (_, i) => ({ home: 35 + i * 58, left: 1, open: false, spilled: false, gone: null }));
+  const phase = r() * 6;
+  const side = r() < 0.5 ? -1 : 1;
+  const pot = (t) => 132 + (env.twist ? Math.sin(phase + side * (t / 620) * env.speed) * 34 : 0);
+  let held = null;
+  let hx = 0;
+  let hy = 0;
+  let shake = 0;
+  let last = 0;
+  let poured = 0;
+  let flow = null; // where the milk goes right now: 'pot' or 'floor'
+  const puddles = [];
+  const quality = () => clamp(poured / NEED);
+  const place = (x, y) => { hx = clamp(x, 10, W - 10); hy = clamp(y, 60, 300); }; // stays above the pot, also when the finger goes lower
+  const letGo = () => { if (held) held.open = false; held = null; flow = null; };
+  return {
+    quality,
+    down(x, y) {
+      if (held || y > SHELF + 40) return;
+      const c = cartons.filter((k) => k.left > 0).sort((a, b) => Math.abs(a.home - x) - Math.abs(b.home - x))[0];
+      if (!c || Math.abs(c.home - x) > 44) return;
+      held = c;
+      shake = 0;
+      place(x, y);
+      env.sfx('swish');
+    },
+    move(x, y) {
+      if (!held) return;
+      const [ox, oy] = [hx, hy];
+      place(x, y);
+      if (held.open) shake += dist(ox, oy, hx, hy);
+    },
+    up: letGo,
+    update(t) {
+      const dt = clamp(t - last, 0, 100);
+      last = t;
+      flow = null;
+      if (held) {
+        const over = Math.abs(hx - pot(t)) < 84;
+        if (!held.open && over && hy > 190) held.open = true;
+        if (held.open) {
+          const amount = Math.min(held.left, dt / 330, dt / 950 + shake / 1300);
+          held.left -= amount;
+          if (over) { poured += amount; flow = 'pot'; } else {
+            flow = 'floor';
+            if (!held.spilled) { held.spilled = true; env.oops(); }
+            if (!puddles.length || Math.abs(puddles.at(-1) - hx) > 14) puddles.push(hx);
+          }
+          if (held.left < 0.001) {
+            held.left = 0;
+            held.gone = { x: hx, y: hy, at: t };
+            if (over) env.good();
+            letGo();
+          }
+        }
+        shake = 0;
+      }
+      if (poured > NEED - 0.001) poured = NEED;
+      env.progress(quality());
+      if (poured === NEED || cartons.every((c) => !c.left)) env.finish();
+    },
+    draw(g, t) {
+      const full = quality();
+      const px = pot(t);
+      room(g, '#3f6f73', '#6b4630');
+      box(g, 0, SHELF, W, 13, 4, '#a8683a');
+      for (const x of [30, W - 42]) box(g, x, SHELF + 13, 12, 18, 3, '#8a5a3c');
+      cartons.forEach((c) => { if (c.left && c !== held) milkCarton(g, c.home, SHELF, c.left, false); });
+      muori(g, 292, 312, t, full > 0.4);
+      box(g, 18, 462, 238, 60, 8, '#23252f'); // the stove
+      for (let i = 0; i < 9; i++) poly(g, [[px - 72 + i * 18 - 8, 466], [px - 72 + i * 18, 448 - Math.abs(Math.sin(t / 90 + i * 2)) * 10], [px - 72 + i * 18 + 8, 466]], i % 2 ? '#ffd84f' : '#f0953c');
+      for (const x of puddles) { g.beginPath(); g.ellipse(x, 492, 26, 8, 0, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); }
+      // the pot, with a window that shows the porridge rising
+      line(g, [[px - 100, 396], [px + 100, 396]], '#4c5570', 14);
+      box(g, px - 90, RIM, 180, 82, 22, '#7d89a8');
+      box(g, px - 64, RIM + 16, 128, 54, 12, '#3a4263');
+      const rise = 8 + 46 * full;
+      box(g, px - 64, RIM + 70 - rise, 128, rise, 10, '#fff6e0');
+      for (let i = 0; i < 6; i++) circle(g, px - 50 + i * 20, RIM + 66 - ((t / 26 + i * 37) % rise), 3, '#e6d3a5');
+      g.beginPath();
+      g.ellipse(px, RIM + 2, 90, 15, 0, 0, Math.PI * 2);
+      g.fillStyle = '#a9b4cd';
+      g.fill();
+      g.beginPath();
+      g.ellipse(px, RIM + 3, 80, 11, 0, 0, Math.PI * 2);
+      g.fillStyle = '#fff6e0';
+      g.fill();
+      for (let i = 0; i < 5; i++) { const a = (t / 500 + i * 0.37) % 1; circle(g, px - 56 + i * 28, RIM + 3 - a * 5, 2 + a * 6, `rgba(255,255,255,${1 - a})`); }
+      if (full === 1) { circle(g, px, RIM + 1, 8, '#ffd84f'); for (let i = 0; i < 10; i++) circle(g, px - 45 + i * 10, RIM + 3 + (i % 3) * 3 - 3, 2, '#9a5a2a'); } // butter and cinnamon
+      if (flow) {
+        const to = flow === 'pot' ? RIM + 2 : 490;
+        line(g, [[hx, hy], [hx + Math.sin(t / 40) * 2, to]], '#fff', 12);
+        for (let i = 0; i < 4; i++) circle(g, hx - 18 + i * 12, to - Math.abs(Math.sin(t / 60 + i)) * 14, 4, '#fff');
+      }
+      for (const { gone } of cartons) { // empty ones fly over the shoulder
+        const a = gone ? (t - gone.at) / 500 : 1;
+        if (a >= 1) continue;
+        g.save();
+        g.translate(gone.x + 38 + a * 240, gone.y - 24 - Math.sin(a * 2.4) * 110 + a * 60);
+        g.rotate(-2.1 + a * 9);
+        milkCarton(g, 0, 30, 0, false);
+        g.restore();
+      }
+      if (held) milkCarton(g, hx, held.open ? hy : hy + 30, held.left, held.open, held.open ? Math.sin(t / 45) * 0.07 : 0);
+      else if (!poured) {
+        const p = Math.min(1, ((t % 1300) / 1300) * 1.3);
+        finger(g, 93 + (px - 93) * p, 100 + 170 * p, true);
+      }
+      if (held?.open && poured < 1.2) text(g, 'SHAKE IT!', W / 2, 180, 32, '#ffd84f', { outline: INK });
+      if (full === 1) text(g, 'YUM!', px, 300, 54, '#ffd84f', { outline: INK });
+    },
+  };
+}
+
+const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge };
 export const makeGame = (id, env) => MAKERS[id](env, seeded(env.seed));

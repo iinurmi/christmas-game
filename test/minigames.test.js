@@ -430,3 +430,37 @@ test('railway: every track can be repaired with a few taps, and then the train d
     assert.ok(s.log.finished);
   }
 });
+
+test('porridge: an ordinary player fills the pot in time, spilling loses milk, and nobody beats the server limit', () => {
+  // Drags each carton to `aim`, taking `carry` ms, and shakes it by `jerk` units per frame.
+  const cook = (seed, twist, { carry, jerk, aim }) => {
+    const s = setup('porridge', seed, twist);
+    let t = 0;
+    for (let i = 0; i < 6 && !s.log.finished; i++) {
+      for (const end = t + carry; t < end; t += 16) s.tick(t);
+      s.game.down(35 + i * 58, 100);
+      for (const end = t + carry; t < end; t += 16) s.tick(t);
+      s.game.move(132, 260);
+      s.tick((t += 16));
+      for (let n = 0; n < 200 && !s.log.finished && t < s.env.duration; n++) {
+        const before = s.game.quality();
+        s.game.move(aim, 260 + (n % 2 ? jerk : 0));
+        s.tick((t += 16));
+        if (aim === 132 && s.game.quality() === before) break; // this one is empty
+        if (aim !== 132 && n > 70) break;
+      }
+      s.game.up();
+      if (t >= s.env.duration) break;
+    }
+    return { ...s, t };
+  };
+  for (let seed = 1; seed <= 40; seed++) for (const twist of [false, true]) {
+    const ok = cook(seed, twist, { carry: 350, jerk: 14, aim: 132 });
+    assert.equal(ok.game.quality(), 1, `seed ${seed}`);
+    assert.ok(ok.log.finished && ok.log.oops === 0);
+    const best = cook(seed, twist, { carry: 0, jerk: 40, aim: 132 });
+    assert.ok(best.log.finished && best.t >= GAMES.porridge.minMs, `${best.t}`);
+    const messy = cook(seed, twist, { carry: 100, jerk: 14, aim: 330 });
+    assert.ok(messy.game.quality() < 0.3 && messy.log.oops > 0, `${messy.game.quality()}`);
+  }
+});
