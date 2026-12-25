@@ -118,6 +118,7 @@ const SFX = {
   good: () => tone(880, ac.currentTime, 0.12, { vol: 0.25, to: 1480 }),
   oops: () => tone(210, ac.currentTime, 0.22, { type: 'sawtooth', vol: 0.12, to: 90 }),
   swish: () => hiss(ac.currentTime, 0.12, 0.12, 2500),
+  toot: () => { for (const f of [523, 659]) for (const d of [0, 0.22]) tone(f, ac.currentTime + d, d ? 0.4 : 0.15, { type: 'square', vol: 0.06 }); },
   win: () => run([72, 76, 79, 84], 0.08, { vol: 0.25 }),
   fail: () => run([64, 61, 58, 52], 0.13, { type: 'sawtooth', vol: 0.09, len: 0.2 }),
   bonus: () => run([79, 84, 88, 91, 88, 91, 96], 0.09, { type: 'square', vol: 0.09, len: 0.22 }),

@@ -404,3 +404,29 @@ test('traffic: steering to the gap in time clears every wave, also on ice', () =
     assert.ok(s.log.finished);
   }
 });
+
+test('railway: every track can be repaired with a few taps, and then the train does its lap', () => {
+  for (let seed = 1; seed <= 300; seed++) for (const twist of [false, true]) {
+    const s = setup('railway', seed, twist);
+    s.tick(100);
+    let taps = 0;
+    for (let i = 0; i < 20; i++) {
+      const at = [54 + (i % 4) * 84, 118 + Math.floor(i / 4) * 84];
+      // Turns each piece on a copy first, to see how many taps it needs (0 for pieces that are fine).
+      const c = setup('railway', seed, twist);
+      let need = 0;
+      for (let k = 1; k <= 3 && !need; k++) { c.game.down(...at); if (c.game.quality() > 0) need = k; }
+      for (let k = 0; k < need; k++) s.game.down(...at);
+      taps += need;
+    }
+    assert.equal(s.game.quality(), 1, `seed ${seed}`);
+    assert.equal(s.log.oops, 0);
+    assert.ok(taps >= (twist ? 6 : 5) && taps <= (twist ? 9 : 8), `${taps} taps`);
+    s.tick(1300);
+    assert.ok(!s.log.finished, 'the train is still on its way');
+    s.game.down(54, 118); // tapping during the lap changes nothing
+    assert.equal(s.game.quality(), 1);
+    s.tick(1450);
+    assert.ok(s.log.finished);
+  }
+});
