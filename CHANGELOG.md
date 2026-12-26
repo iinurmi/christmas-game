@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **3 new challenges** (25 in total): **Present Shuffle** (follow the star present through three quick shuffles), **Catch Pekoni** (three taps catch the runaway Christmas ham, and swedes in disguise join the harder version) and **Steady Pour** (hold to pour wine into a solid cup, and let go before it spills).
 - **Choose the challenges:** the host can tap "Challenges" in the lobby or after a game to pick which ones can come up. A game is still 10 rounds, so with fewer than 10 picked, some repeat (never twice in a row, unless only one is picked).
 - **Podium at the end:** 3rd, 2nd and 1st place are revealed one by one, each with their own trophy: a bronze gingerbread elf, a silver bell and a golden star cup. Then everyone's scores show. Tap to skip on your own phone. The totals stay hidden after the last round, so nobody knows the winner before.
 - **No accidental zoom or page change on phones:** double taps, pinches and pull-to-refresh do nothing, and swiping back during a game keeps you in the game.

@@ -96,7 +96,7 @@ test('picture guides draw for both versions', () => {
 test('only the less obvious challenges have a picture', () => {
   const has = (twist) => Object.keys(INFO).filter((id) => drawGuide(g, id, twist, 326, 0)).sort();
   assert.deepEqual(has(false), ['candles', 'drop', 'globe', 'lights', 'list', 'shop']);
-  assert.deepEqual(has(true), ['candles', 'drop', 'globe', 'ham', 'lights', 'list', 'shop', 'wrap']);
+  assert.deepEqual(has(true), ['candles', 'drop', 'globe', 'ham', 'lights', 'list', 'pekoni', 'shop', 'wrap']);
 });
 
 test('cards stay short, and only mention a change to players who saw the other version', () => {
@@ -479,5 +479,90 @@ test('porridge: an ordinary player fills the pot in time, spilling loses milk, a
     assert.ok(best.log.finished && best.t >= GAMES.porridge.minMs, `${best.t}`);
     const messy = cook(seed, twist, { carry: 100, jerk: 14, aim: 330 });
     assert.ok(messy.game.quality() < 0.3 && messy.log.oops > 0, `${messy.game.quality()}`);
+  }
+});
+
+test('swap: the star can be followed to the end, taps during the shuffle do nothing, and the time is enough', () => {
+  for (let seed = 1; seed <= 25; seed++) for (const twist of [false, true]) {
+    const n = twist ? 4 : 3;
+    // Plays with the given picks and returns the state after the last one.
+    const play = (picks) => {
+      const s = setup('swap', seed, twist);
+      let t = 0;
+      for (const slot of picks) {
+        const taps = s.log.oops + Math.round(s.game.quality() * 3);
+        for (; s.log.oops + Math.round(s.game.quality() * 3) === taps && t < s.env.duration; t += 20) { s.tick(t); s.game.down((slot + 0.5) * (360 / n), 280); }
+      }
+      for (; !s.log.finished && t < s.env.duration; t += 20) s.tick(t);
+      return { ...s, t };
+    };
+    const picks = [];
+    for (let k = 0; k < 3; k++) picks.push(Array.from({ length: n }, (_, i) => i).find((i) => play([...picks, i]).log.oops === 0));
+    const s = play(picks);
+    assert.equal(s.game.quality(), 1, `seed ${seed}`);
+    assert.ok(s.log.finished && s.t >= GAMES.swap.minMs, `${s.t}`);
+    assert.ok(s.t + 3 * 600 < s.env.duration, `${s.t} leaves no time to think`);
+  }
+});
+
+test('pekoni: three taps on the ham catch it, misses cost a little, and nobody beats the server limit', () => {
+  for (let seed = 1; seed <= 8; seed++) for (const twist of [false, true]) {
+    const spots = [];
+    for (let y = 150; y <= 440; y += 40) for (let x = 40; x <= 320; x += 40) spots.push([x, y]);
+    const taps = [];
+    const play = (extra) => {
+      const s = setup('pekoni', seed, twist);
+      let t = 0;
+      for (const [at, x, y] of [...taps, ...(extra ? [extra] : [])]) { for (; t <= at; t += 20) s.tick(t); s.game.down(x, y); }
+      return { ...s, t };
+    };
+    for (let k = 0; k < 3; k++) {
+      const at = k * 500;
+      const hit = spots.find(([x, y]) => play([at, x, y]).game.quality() > k / 3 + 0.01);
+      assert.ok(hit, `seed ${seed}: the ham is on the screen`);
+      taps.push([at, ...hit]);
+    }
+    const s = play();
+    assert.equal(s.game.quality(), 1);
+    assert.equal(s.log.oops, 0);
+    for (; !s.log.finished; s.t += 20) s.tick(s.t);
+    assert.ok(s.t >= GAMES.pekoni.minMs, `${s.t}`);
+    const miss = play([1000, 5, 5]); // the third tap has landed already, so nothing changes
+    assert.equal(miss.game.quality(), 1);
+    const wild = setup('pekoni', seed, twist);
+    wild.tick(0);
+    wild.game.down(5, 5);
+    assert.ok(wild.log.oops === 1 && wild.game.quality() === 0);
+  }
+});
+
+test('wine: stopping in time fills all three cups, and pouring too much or too little loses points', () => {
+  for (let seed = 1; seed <= 40; seed++) for (const twist of [false, true]) {
+    // Holds for these times, one for each cup.
+    const pour = (times) => {
+      const s = setup('wine', seed, twist);
+      let t = 0;
+      for (const ms of times) {
+        const until = t + 850 / 1.45 + 40;
+        s.tick(t);
+        s.game.down(0, 0);
+        for (const end = t + ms; t < end; t += 10) s.tick(t);
+        s.tick(t);
+        s.game.up();
+        for (const end = Math.max(until, t + 850 / 1.45 + 20); t < end; t += 10) s.tick(t);
+      }
+      return { ...s, t };
+    };
+    // The same layout as in the game: which line and how big a cup.
+    const r = seeded(seed);
+    const mix = (list) => { const m = [...list]; for (let i = m.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [m[i], m[j]] = [m[j], m[i]]; } return m; };
+    const lines = mix([0.4, 0.55, 0.7, 0.8]);
+    const best = mix([850, 1350, 2000]).map((base, i) => ((base * (0.88 + r() * 0.24)) / 1.45) * (twist ? lines[i] : 0.99));
+    const s = pour(best);
+    assert.ok(s.game.quality() > 0.99, `seed ${seed} ${s.game.quality()}`);
+    assert.ok(s.log.finished && s.t >= GAMES.wine.minMs, `${s.t}`);
+    assert.ok(s.t + 1500 < s.env.duration, `${s.t} leaves no time to react`);
+    assert.ok(pour(best.map((ms) => ms * 1.5)).game.quality() < 0.4);
+    assert.ok(pour(best.map((ms) => ms * 0.4)).game.quality() < 0.4);
   }
 });
