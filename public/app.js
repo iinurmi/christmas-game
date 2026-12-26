@@ -241,11 +241,11 @@ const leaveButton = () => h('button', { type: 'button', class: 'quiet', onclick:
 } }, 'Leave room');
 const hostName = () => state.players.find((p) => p.id === state.host)?.name || 'the host';
 
-const botButton = (action, words) => h('button', { type: 'button', onclick: () => act(action) }, words);
-/** The host can fill empty places with bots. */
+const botButton = (action, words, disabled) => h('button', { type: 'button', disabled, onclick: () => act(action) }, words);
+/** The host can fill empty places with bots. Both buttons always show, so they never move under a tapping finger. */
 const botButtons = () => h('div', { class: 'row even' },
-  state.players.length < COLORS.length ? botButton('addbot', 'Add bot') : null,
-  state.players.some((p) => p.bot) ? botButton('removebot', 'Remove bot') : null);
+  botButton('removebot', 'Remove bot', !state.players.some((p) => p.bot)),
+  botButton('addbot', 'Add bot', state.players.length >= COLORS.length));
 
 // ---------- choosing the challenges ----------
 let picker = null; // the challenges ticked so far, while the host has the list open
@@ -362,22 +362,27 @@ function lobby() {
   const few = state.teamSize > 0 && n < MIN_TEAM_PLAYERS;
   const sizes = state.teams.map((team) => membersOf(team).length);
   const uneven = !few && Math.max(...sizes) - Math.min(...sizes) > 1;
+  const scrolled = main.querySelector('.lobby') ? main.scrollTop : 0; // stay in place when someone comes or goes
+  // The list of players grows downwards, so everything to tap is above it or in the bar at the bottom.
   show('',
     h('p', { class: 'lead' }, 'Room code'),
     h('div', { class: 'code' }, state.code),
+    h('div', { class: 'stack' },
+      h('div', { class: 'row even slim' },
+        h('button', { type: 'button', onclick: share }, 'Invite friends'),
+        isHost() ? pickerButton() : null),
+      isHost() ? teamSizes() : h('p', { class: 'lead' }, `Challenges: ${gamesText()}`),
+      isHost() && state.teamSize ? h('div', { class: 'row even slim' }, h('button', { type: 'button', onclick: () => act('shuffle') }, 'Shuffle teams')) : null),
     state.teamSize ? teamList() : h('ul', { class: crowded() ? 'elves crowd' : 'elves' }, state.players.map((p, i) => h('li', { class: p.connected ? '' : 'away' },
       elfCanvas(crowded() ? 60 : 92, { ...looks(p), shift: i * 90 }), p.name,
       h('small', { class: 'character' }, CHARACTERS[p.character]), h('small', {}, label(p))))),
-    few ? h('p', { class: 'lead' }, `Teams need at least ${MIN_TEAM_PLAYERS} players`) : uneven ? h('p', { class: 'lead' }, 'Uneven teams are evened out at the start') : null,
-    h('div', { class: 'stack' },
-      isHost() ? teamSizes() : null,
-      isHost() && state.teamSize ? h('button', { type: 'button', onclick: () => act('shuffle') }, 'Shuffle teams') : null,
-      h('button', { type: 'button', onclick: share }, 'Invite friends'),
+    h('div', { class: 'stack' }, leaveButton()),
+    h('div', { class: 'bottom lobby' },
+      few ? h('p', { class: 'lead' }, `Teams need at least ${MIN_TEAM_PLAYERS} players`) : uneven ? h('p', { class: 'lead' }, 'Uneven teams are evened out at the start') : null,
       isHost() ? botButtons() : null,
-      isHost() ? pickerButton() : h('p', { class: 'lead' }, `Challenges: ${gamesText()}`),
       isHost() ? h('button', { type: 'button', class: 'main', disabled: few, onclick: startGame }, n === 1 ? 'Play solo' : `Start with ${n} players`)
-        : h('p', { class: 'lead' }, `Waiting for ${hostName()} to start`),
-      leaveButton()));
+        : h('p', { class: 'lead' }, `Waiting for ${hostName()} to start`)));
+  main.scrollTop = scrolled;
 }
 
 const ranked = () => [...state.players].filter((p) => !p.waiting).sort((a, b) => b.score - a.score || b.wins - a.wins);
