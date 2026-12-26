@@ -11,6 +11,7 @@ const DEFAULTS = {
   countdownMs: 3000, // "get ready" before each minigame
   bonusMs: 1800, // extra time for the BONUS animation
   graceMs: 1500, // wait for slow phones after time is up
+  teamGraceMs: 3500, // the same when teams play live, where a missing result changes everyone's points
   reactionMs: 1300, // let the last finisher see their reaction
   scoresMs: 2500,
   hostGraceMs: 6000, // a host who reloads the page keeps the role
@@ -91,7 +92,7 @@ export function createRooms(options = {}) {
       p.seen[r.game] = r.twist;
     }
     playBots(room);
-    later(room, intro + r.duration + t.graceMs, () => endRound(room));
+    later(room, intro + r.duration + (GAMES[r.game].teams ? t.teamGraceMs : t.graceMs), () => endRound(room));
     broadcast(room);
   }
 
@@ -142,6 +143,8 @@ export function createRooms(options = {}) {
     // Someone who lost the connection doesn't pull the team down.
     const counted = (team) => list.filter((p) => p.team === team.id && (p.bot || p.send || p.result));
     const live = GAMES[r.game].teams;
+    // Still connected, but the result is stuck on a bad connection: what the others already saw counts.
+    if (live) for (const p of list) if (p.send && !p.result && p.progress) p.result = { quality: p.progress, timeMs: r.duration, oops: 0 };
     const shared = new Map(live && livePoints(r, room.teams.map((team) => {
       const pulls = counted(team).map((p) => p.result?.quality ?? 0);
       return pulls.length ? pulls.reduce((a, b) => a + b, 0) / pulls.length : 0;

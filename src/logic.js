@@ -48,6 +48,8 @@ export const GAMES = {
   saw: { ms: 10000, minMs: 1500, pace: [0.3, 1] },
   delivery: { ms: 9500, minMs: 3000 },
   tug: { ms: 9500, minMs: 3000, teams: true },
+  fight: { ms: 9500, minMs: 3500, teams: true },
+  shovel: { ms: 9000, minMs: 3500, teams: true },
 };
 
 const cleanText = (input) => [...input.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 14).join('').trim();
@@ -212,9 +214,9 @@ export const BOT_SKILLS = [0.45, 0.65, 0.85]; // rough average quality of a weak
 export function botResult(round, skill, rand = Math.random) {
   const flop = rand() < 0.25 * (1 - skill);
   const raw = flop ? rand() * 0.25 : skill + (rand() - 0.5) * 0.5;
-  const { pace, minMs, teams } = GAMES[round.game];
-  // Full marks in a team challenge are 14 taps a second, more than people manage. Elsewhere trying gives something, as for people.
-  const quality = teams ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : raw > 0.95 ? 1 : Math.max(0.2, raw);
+  const { pace, minMs } = GAMES[round.game];
+  // Full marks in Tug of War are 14 taps a second, more than people manage. Elsewhere trying gives something, as for people.
+  const quality = round.game === 'tug' ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : raw > 0.95 ? 1 : Math.max(0.2, raw);
   const share = pace ? pace[1] - (pace[1] - pace[0]) * (skill * 0.6 + rand() * 0.35) : 0.9 + rand() * 0.1;
   const timeMs = Math.min(round.duration, Math.max(minMs, Math.round(round.duration * share)));
   return { quality, timeMs, oops: Math.floor(rand() * (1 - quality) * 6) };
