@@ -116,6 +116,15 @@ const GUIDES = {
     if (!twist) return false;
     pair(g, y, (c, x, v) => big(c, x, v, 1.7, () => mouse(c, 0, 0, 1, t)), (c, x, v) => big(c, x, v + 8, 1.6, () => kitten(c, 0, 0, 1, t)));
   },
+  delivery(g, y) {
+    [[100, true], [260, false]].forEach(([x, nice]) => {
+      face(g, x, y - 34, nice, 1.5);
+      line(g, [[x, y + 6], [x, y + 22]], '#ffd84f', 5);
+      line(g, [[x - 8, y + 15], [x, y + 24], [x + 8, y + 15]], '#ffd84f', 5);
+      if (nice) gift(g, x, y + 58, 42, COLORS[0]);
+      else twigs(g, x, y + 56, 54);
+    });
+  },
   pekoni(g, y, twist, t) {
     if (!twist) return false;
     pair(g, y, (c, x, v) => big(c, x, v, 1.25, () => pekoniPic(c, 0, 0, 1, t, true)), (c, x, v) => big(c, x, v, 1.25, () => swedePic(c, 0, 0, 1, t, true)));
@@ -187,6 +196,8 @@ export const INFO = {
   swap: { title: 'Present Shuffle', verb: 'FOLLOW!', line: 'the star', change: 'One more present!', fail: 'soot', win: 'Eagle eyes!', lose: 'Just coal!' },
   pekoni: { title: 'Catch Pekoni', verb: 'CHASE!', line: 'Pekoni the ham', twistLine: 'only the ham', change: 'Sneaky swedes!', fail: 'stars', win: 'Dinner is saved!', lose: 'Ham on the run!' },
   wine: { title: 'Steady Pour', verb: 'POUR!', line: 'a full cup', twistLine: 'to the line', change: 'Mind the line!', back: 'Fill it up!', fail: 'stars', win: 'Cheers!', lose: 'Party foul!' },
+  saw: { title: 'Timber!', verb: 'SAW!', line: 'stop in time', change: 'More trees!', fail: 'stars', win: 'Clean cut!', lose: 'Flattened!' },
+  delivery: { title: 'Special Delivery', verb: 'DROP!', line: 'presents or twigs', change: 'Faster and faster!', fail: 'snow', win: 'Special delivery!', lose: 'Return to sender!' },
 };
 /** What the card says. `seenOther`: this player has already played the other version in this room. */
 export function cardText(id, twist, seenOther) {
@@ -2469,5 +2480,260 @@ function wine(env, r) {
   };
 }
 
-const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine };
+/** Rub to saw and lift the finger to stop. After the first creak the trunk goes on cracking by itself, so waiting is no way out. */
+function saw(env, r) {
+  const n = env.twist ? 3 : 2;
+  const X = 212; // the trunk
+  const CUT = 412;
+  const RUB = 2500; // how far the finger moves to saw through a whole trunk
+  const FALL = 800 / env.speed;
+  const TOP = 1500 / env.speed; // nobody saws through a whole trunk faster than this
+  const trees = Array.from({ length: n }, () => {
+    const aim = 0.62 + r() * 0.22;
+    return {
+      aim, creak: aim - 0.17, snap: aim + (env.twist ? 0.06 : 0.09), w: env.twist ? 104 + r() * 44 : 136,
+      hard: env.twist ? 0.8 + r() * 0.6 : 1, // some wood is softer
+      cut: 0, broke: null, done: null,
+    };
+  });
+  let i = 0;
+  let last = 0;
+  let from = null;
+  let rubbed = 0;
+  let blade = 0;
+  let stroke = -9999;
+  const quality = () => clamp(trees.reduce((sum, k) => sum + (k.done ? k.done.score : 0.2 * clamp(k.cut / k.creak)), 0) / n);
+  /** Stopping right on the mark is worth 1. Getting crushed still gives points: more if the saw stopped soon after the snap. */
+  const judge = (k) => (k.broke === null ? clamp(1 - (Math.abs(k.cut - k.aim) - 0.025) / 0.24, 0.2) : clamp(0.5 - (k.cut - k.snap) * 2.5, 0.15));
+  const stop = (t) => {
+    const k = trees[i];
+    from = null;
+    rubbed = 0;
+    if (k.done || (k.broke === null && k.cut < k.creak)) return; // still solid: take a new grip and go on
+    k.done = { at: t, score: judge(k), crushed: k.broke !== null };
+    if (k.done.crushed || k.done.score < 0.5) env.oops();
+    else env.good();
+    env.progress(quality());
+  };
+  return {
+    quality,
+    down(x, y) { from = [x, y]; },
+    move(x, y) {
+      if (!from) return;
+      rubbed += Math.abs(x - from[0]);
+      blade = clamp(blade + x - from[0], -34, 34);
+      from = [x, y];
+    },
+    up() { if (env.time() < env.duration) stop(env.time()); },
+    key(d) { // on a computer: left and right in turn, and a short pause stops
+      if (d !== 'left' && d !== 'right') return;
+      const to = d === 'left' ? -34 : 34;
+      if (blade !== to) rubbed += 110;
+      blade = to;
+      stroke = env.time();
+    },
+    update(t) {
+      const dt = clamp(t - last, 0, 100);
+      last = t;
+      const k = trees[i];
+      if (k.done) {
+        rubbed = 0;
+        if (t < k.done.at + FALL) return;
+        if (i === n - 1) env.finish();
+        else i++;
+        return;
+      }
+      const before = k.cut;
+      const bite = Math.min(rubbed, (dt / TOP) * RUB);
+      rubbed = Math.min(rubbed - bite, 130);
+      k.cut += (bite / RUB) * k.hard;
+      if (k.cut >= k.creak) k.cut += (dt / 1000) * 0.13 * env.speed;
+      if (before < k.creak && k.cut >= k.creak) env.sfx('swish');
+      if (k.broke === null && k.cut >= k.snap) k.broke = t;
+      env.progress(quality());
+      if (k.broke !== null && t >= k.broke + 200) stop(t);
+      else if (stroke > -9999 && t > stroke + 260) { stroke = -9999; stop(t); }
+    },
+    draw(g, t) {
+      const k = trees[i];
+      const age = k.done ? clamp((t - k.done.at) / FALL) : 0;
+      const creaking = !k.done && k.cut >= k.creak;
+      night(g, t, 420);
+      for (const [x, s] of [[30, 0.5], [92, 0.35], [318, 0.55]]) for (const h of [0, 40, 80]) poly(g, [[x, 420 - (190 - h) * s], [x + (70 - h * 0.4) * s, 420 - (70 - h) * s], [x - (70 - h * 0.4) * s, 420 - (70 - h) * s]], '#22406a');
+      const left = X - k.w / 2;
+      const good = k.done && !k.done.crushed;
+      // stump
+      box(g, left, CUT, k.w, 46, 4, '#8a5a34');
+      for (const d of [0.25, 0.6]) line(g, [[left + k.w * d, CUT + 14], [left + k.w * d, CUT + 38]], '#6f4526', 3);
+      if (k.done && k.done.score > 0) box(g, left, CUT - 3, k.w, 7, 3, '#e8c48d');
+      const lean = k.cut > k.creak ? (k.cut - k.creak) * 0.35 : 0;
+      const fall = age ? Math.min(1, age * 1.7) ** 2 * 1.5 : 0;
+      const turn = k.done ? (good ? lean + fall : -lean - fall) : k.broke === null ? lean + (creaking ? Math.sin(t / 28) * 0.012 : 0) : -0.05;
+      const flat = k.done?.crushed && age > 0.45;
+      elf(g, 58, flat ? 420 : 380, 0.72, { color: env.color, mood: creaking || k.broke !== null ? 'sad' : 'happy', prop: flat ? 'stars' : null, t: good ? t : 0 });
+      // the tree turns around the uncut side
+      g.save();
+      g.translate(good || !k.done ? left + k.w : left, CUT);
+      g.rotate(turn);
+      g.translate(-(good || !k.done ? left + k.w : left), -CUT);
+      box(g, left, 270, k.w, CUT - 270, 4, '#9a6238');
+      for (const d of [0.2, 0.5, 0.78]) line(g, [[left + k.w * d, 312], [left + k.w * d, CUT - 14]], '#7a4a2a', 3);
+      for (const [y, w, c] of [[300, 122, '#1f7a4d'], [226, 100, '#279460'], [158, 76, '#33ad73']]) poly(g, [[X, y - 120], [X + w, y], [X - w, y]], c);
+      for (const [x, y, c] of [[-60, 276, 0], [10, 268, 3], [66, 282, 2], [-32, 204, 5], [38, 208, 0], [0, 140, 3]]) circle(g, X + x, y, 8, COLORS[c]);
+      star(g, X, 40, 17, '#ffd84f');
+      if (creaking) for (let j = 0; j < 4; j++) circle(g, X - 90 + j * 60, 310 + ((t / 4 + j * 33) % 80), 3.5, '#fff');
+      g.restore();
+      if (!k.done) {
+        // where to stop: gold is good, red is too far
+        const at = (c) => left + k.w * Math.min(1, c);
+        box(g, left, CUT - 5, k.w * Math.min(1, k.cut), 9, 3, INK);
+        box(g, at(k.aim - 0.06), CUT + 9, k.w * (k.snap - k.aim + 0.06), 13, 3, '#ffd84f');
+        box(g, at(k.snap), CUT + 9, left + k.w - at(k.snap), 13, 3, '#ff5a4e');
+        const tip = left + k.w * Math.min(1, k.cut);
+        poly(g, [[tip, CUT - 5], [tip, CUT + 5], [tip - 142 + blade, CUT + 14], [tip - 142 + blade, CUT - 12]], '#d5dcea');
+        for (let j = 0; j < 9; j++) { const x = tip - 10 - j * 14; poly(g, [[x, CUT + 5 + j], [x - 10, CUT + 5 + j], [x - 5, CUT + 13 + j]], '#a9b4cd'); }
+        box(g, tip - 172 + blade, CUT - 20, 36, 42, 10, '#d8433d');
+        if (Math.abs(rubbed) > 5) for (let j = 0; j < 6; j++) circle(g, left - 4 - ((t / 5 + j * 11) % 40), CUT + 8 + ((t / 3 + j * 17) % 44), 3, '#e8c48d');
+      }
+      if (k.done) fitText(g, good ? (k.done.score > 0.95 ? 'Perfect!' : k.done.score >= 0.5 ? 'TIMBER!' : 'Too early!') : 'SPLAT!', W / 2, 72, 58, W - 40, good && k.done.score >= 0.5 ? '#ffd84f' : '#ffb3ab', { outline: INK });
+      else if (creaking) text(g, 'CREAK!', W / 2, 72, 52 + Math.sin(t / 40) * 4, '#ffd84f', { outline: INK });
+      else if (!i && k.cut < 0.25) { text(g, 'Rub to saw', W / 2, 72, 34, '#ffd84f', { outline: INK }); if (!from) swipeHint(g, 474, 60, t); }
+      if (creaking && !i) text(g, 'Lift on gold', W / 2, 122, 26, CREAM, { outline: INK });
+      trees.forEach((q, j) => {
+        circle(g, W - 28 - (n - 1 - j) * 32, 498, 11, 'rgba(27,33,69,.22)');
+        if (q.done) mark(g, q.done.score >= 0.5, W - 28 - (n - 1 - j) * 32, 498, 11);
+      });
+    },
+  };
+}
+
+function twigs(g, x, y, s) {
+  for (const [a, b] of [[-0.3, -0.5], [0.05, -0.62], [0.36, -0.46]]) {
+    line(g, [[x - a * s * 0.4, y + s * 0.5], [x + a * s, y + b * s]], '#a8683a', s * 0.12);
+    line(g, [[x + a * s * 0.45, y + b * s * 0.3], [x + a * s * 0.45 + s * 0.2, y + b * s * 0.75]], '#c98a52', s * 0.08);
+  }
+  line(g, [[x - s * 0.17, y + s * 0.18], [x + s * 0.17, y + s * 0.18]], '#e4504a', s * 0.14);
+}
+/** Santa flies over the children. Things fall straight down while the ground rolls by, so let go a little early. */
+function delivery(env, r) {
+  const n = env.twist ? 9 : 8;
+  const SX = 96; // the sleigh stays here and the world moves
+  const GROUND = 384;
+  const FALL = 330;
+  const COOL = 260;
+  const NEAR = 58; // further away than this is a miss
+  const first = 1700 / env.speed + 300;
+  const last = env.duration - 700;
+  const boost = env.twist ? 1.9 : 0; // the harder one is almost three times as fast at the end
+  const raw = (t) => t + (boost * t * t) / (2 * env.duration);
+  const v = ((n - 1) * 152) / (raw(last) - raw(first));
+  const travel = (t) => raw(t) * v;
+  const naughty = shuffle(Array.from({ length: n }, (_, i) => i % 2 === 1), r);
+  const kids = naughty.map((bad, i) => ({ bad, x: travel(first) + i * 152 + (i && i < n - 1 ? (r() - 0.5) * 44 : 0), got: null }));
+  const drops = [];
+  let strays = 0;
+  let pressed = [-9999, -9999];
+  const quality = () => clamp(kids.reduce((sum, k) => sum + (k.got?.score || 0), 0) / n - strays * 0.03);
+  const drop = (twig) => {
+    const t = env.time();
+    if (drops.length && t < drops.at(-1).at + COOL) return;
+    drops.push({ twig, at: t, landed: false });
+    pressed[twig ? 1 : 0] = t;
+    env.sfx('swish');
+  };
+  return {
+    quality,
+    down: (x) => drop(x > W / 2),
+    key: (d) => { if (d === 'left' || d === 'right') drop(d === 'right'); },
+    update(t) {
+      for (const d of drops) {
+        const at = d.at + FALL;
+        if (d.landed || t < at) continue;
+        d.landed = true;
+        d.x = travel(at);
+        const kid = kids.filter((k) => !k.got).sort((a, b) => Math.abs(a.x - d.x) - Math.abs(b.x - d.x))[0];
+        const off = kid ? Math.abs(kid.x - d.x) : 999;
+        if (off > NEAR) { strays++; d.stray = true; env.oops(); } else {
+          const right = kid.bad === d.twig;
+          kid.got = { at, right, twig: d.twig, score: right ? clamp(1 - (off - 18) / 56) : 0 };
+          if (right) env.good();
+          else env.oops();
+        }
+        env.progress(quality());
+      }
+      if (kids.every((k) => k.got || travel(t) > k.x + NEAR) && drops.every((d) => d.landed)) env.finish();
+    },
+    draw(g, t) {
+      const dist0 = travel(t);
+      const roll = (gap, count, speed, i) => ((((i * gap - dist0 * speed) % (gap * count)) + gap * count) % (gap * count)) - gap;
+      night(g, t, 380);
+      for (let i = 0; i < 6; i++) { // hills, then houses
+        const x = roll(110, 6, 0.25, i);
+        poly(g, [[x - 90, 392], [x, 262 + (i % 3) * 22], [x + 90, 392]], '#2c3c78');
+      }
+      for (let i = 0; i < 5; i++) {
+        const x = roll(150, 5, 0.6, i);
+        box(g, x - 38, 312, 76, 74, 3, ['#8d3b4a', '#3f6f73', '#7a5a2e'][i % 3]);
+        poly(g, [[x - 48, 316], [x, 276], [x + 48, 316]], '#e8effc');
+        for (const d of [-18, 18]) box(g, x + d - 9, 332, 18, 20, 3, '#ffd84f');
+      }
+      g.fillStyle = '#e8effc';
+      g.fillRect(0, GROUND + 4, W, H);
+      for (const k of kids) {
+        const x = SX + k.x - dist0;
+        if (x < -50 || x > W + 50) continue;
+        const age = k.got ? t - k.got.at : 0;
+        const joy = k.got?.right && !k.bad ? Math.abs(Math.sin(age / 80)) * 14 : 0;
+        poly(g, [[x - 14, GROUND - 30 - joy], [x + 14, GROUND - 30 - joy], [x + 22, GROUND + 6 - joy], [x - 22, GROUND + 6 - joy]], k.bad ? '#6b4a8f' : '#37a878');
+        face(g, x, GROUND - 44 - joy, !k.bad, 1.15);
+        if (!k.got) continue;
+        if (k.got.twig) twigs(g, x + 24, GROUND - 8, 34);
+        else gift(g, x + 24, GROUND - 8, 26, '#e4504a');
+        if (age < 700) text(g, !k.got.right ? 'Wrong!' : k.got.score > 0.95 ? 'Perfect!' : k.got.score >= 0.5 ? 'Good!' : 'Close!', clamp(x, 56, W - 56), GROUND - 106 - age * 0.03, 26, k.got.right ? '#ffd84f' : '#ffb3ab', { outline: INK });
+      }
+      line(g, [[SX, 158], [SX, GROUND]], 'rgba(255,216,79,.35)', 2);
+      for (const d of drops) {
+        if (d.landed) {
+          if (d.stray && t < d.at + FALL + 900) { const x = SX + d.x - dist0; if (d.twig) twigs(g, x, GROUND - 4, 30); else gift(g, x, GROUND - 4, 24, '#e4504a'); }
+          continue;
+        }
+        const p = (t - d.at) / FALL;
+        const y = 150 + (GROUND - 40 - 150) * p * p;
+        if (d.twig) twigs(g, SX, y, 40);
+        else gift(g, SX, y, 30, '#e4504a');
+      }
+      // Santa, his sleigh and two reindeer
+      const y = 112 + Math.sin(t / 190) * 6;
+      line(g, [[SX + 40, y + 8], [SX + 205, y - 4]], '#ffd84f', 3);
+      for (const [x, k] of [[SX + 104, 0], [SX + 178, 2]]) {
+        const dy = y + 2 + Math.sin(t / 130 + k) * 4;
+        for (const [a, b] of [[-18, 0], [-10, 2], [14, 1], [21, 3]]) line(g, [[x + a, dy + 8], [x + a + Math.sin(t / 70 + b * 1.6) * 11, dy + 31]], '#7d4e2f', 5);
+        g.beginPath();
+        g.ellipse(x, dy, 29, 14, 0, 0, Math.PI * 2);
+        g.fillStyle = '#a86f45';
+        g.fill();
+        line(g, [[x + 22, dy - 4], [x + 33, dy - 24]], '#a86f45', 11);
+        circle(g, x + 38, dy - 27, 9, '#a86f45');
+        circle(g, x + 48, dy - 24, 4, k ? '#ff5a4e' : INK);
+        circle(g, x + 39, dy - 30, 2, INK);
+        line(g, [[x + 32, dy - 34], [x + 27, dy - 50], [x + 19, dy - 54]], '#e8cfa4', 3);
+        line(g, [[x + 28, dy - 45], [x + 37, dy - 53]], '#e8cfa4', 3);
+      }
+      santa(g, SX - 4, y - 18, 0.72);
+      poly(g, [[SX - 50, y - 6], [SX + 34, y + 2], [SX + 44, y + 28], [SX - 38, y + 28]], '#e4504a');
+      line(g, [[SX - 48, y + 38], [SX + 44, y + 38], [SX + 56, y + 24]], '#f0b434', 5);
+      // the two buttons
+      [[8, '#37a878'], [184, '#6b4a8f']].forEach(([x, color], i) => {
+        const down = t < pressed[i] + 130 ? 3 : 0;
+        box(g, x, 428, 168, 76, 14, INK);
+        box(g, x, 422 + down, 168, 76, 14, color);
+        face(g, x + 46, 464 + down, !i, 1);
+        if (i) twigs(g, x + 118, 460 + down, 50);
+        else gift(g, x + 118, 464 + down, 38, '#e4504a');
+      });
+    },
+  };
+}
+
+const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine, saw, delivery };
 export const makeGame = (id, env) => MAKERS[id](env, seeded(env.seed));

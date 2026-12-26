@@ -17,7 +17,7 @@ function setup(id, seed, twist) {
     time: () => now, oops: () => { log.oops++; }, finish: () => { log.finished = true; },
   };
   const game = makeGame(id, env);
-  return { game, log, env, tick: (t) => { now = t; game.update?.(t); game.draw(g, t); } };
+  return { game, log, env, tick: (t, paint = true) => { now = t; game.update?.(t); if (paint) game.draw(g, t); } };
 }
 
 for (const id of Object.keys(INFO)) {
@@ -95,8 +95,8 @@ test('picture guides draw for both versions', () => {
 
 test('only the less obvious challenges have a picture', () => {
   const has = (twist) => Object.keys(INFO).filter((id) => drawGuide(g, id, twist, 326, 0)).sort();
-  assert.deepEqual(has(false), ['candles', 'drop', 'globe', 'lights', 'list', 'shop']);
-  assert.deepEqual(has(true), ['candles', 'drop', 'globe', 'ham', 'lights', 'list', 'pekoni', 'shop', 'wrap']);
+  assert.deepEqual(has(false), ['candles', 'delivery', 'drop', 'globe', 'lights', 'list', 'shop']);
+  assert.deepEqual(has(true), ['candles', 'delivery', 'drop', 'globe', 'ham', 'lights', 'list', 'pekoni', 'shop', 'wrap']);
 });
 
 test('cards stay short, and only mention a change to players who saw the other version', () => {
@@ -564,5 +564,71 @@ test('wine: stopping in time fills all three cups, and pouring too much or too l
     assert.ok(s.t + 1500 < s.env.duration, `${s.t} leaves no time to react`);
     assert.ok(pour(best.map((ms) => ms * 1.5)).game.quality() < 0.4);
     assert.ok(pour(best.map((ms) => ms * 0.4)).game.quality() < 0.4);
+  }
+});
+
+test('saw: lifting on the mark gives a full score, sawing on gets you crushed but not to zero', () => {
+  // Rubs each tree for this many frames and then lifts the finger. Infinity: never lifts.
+  const cut = (seed, twist, frames) => {
+    const s = setup('saw', seed, twist);
+    let t = 0;
+    for (const f of frames) {
+      const before = s.log.oops;
+      s.game.down(100, 390);
+      for (let i = 0; i < f && s.log.oops === before && t < s.env.duration; i++) { s.game.move(i % 2 ? 100 : 130, 390); s.tick((t += 16), false); }
+      s.game.up();
+      for (const end = t + 600; t < end;) s.tick((t += 16), false);
+    }
+    return { ...s, t };
+  };
+  for (let seed = 1; seed <= 20; seed++) for (const twist of [false, true]) {
+    const n = twist ? 3 : 2;
+    const never = cut(seed, twist, Array(n).fill(Infinity));
+    assert.equal(never.log.oops, n, 'crushed by every tree');
+    assert.ok(never.game.quality() >= 0.15 && never.game.quality() <= 0.5, `${never.game.quality()}`);
+    assert.ok(never.log.finished && never.t >= GAMES.saw.minMs, `${never.t}`);
+    assert.ok(never.t + 700 < never.env.duration, `${never.t} is too slow`);
+    const best = [];
+    for (let k = 0; k < n; k++) { // finds the best moment to lift for each tree
+      let top = [0, 0];
+      for (let f = 20; f < 130; f++) { const q = cut(seed, twist, [...best, f]).game.quality(); if (q > top[0]) top = [q, f]; }
+      best.push(top[1]);
+    }
+    const s = cut(seed, twist, best);
+    assert.ok(s.game.quality() > 0.95 && s.log.oops === 0 && s.log.finished, `seed ${seed} ${s.game.quality()}`);
+    assert.ok(cut(seed, twist, best.map((f) => f - 4)).game.quality() < s.game.quality(), 'stopping early gives less');
+  }
+});
+
+test('delivery: the right thing at the right moment gives a full score, and only presents never do', () => {
+  for (let seed = 1; seed <= 100; seed++) for (const twist of [false, true]) {
+    // Works out who comes when, like the game does.
+    const r = seeded(seed);
+    const n = twist ? 9 : 8;
+    const bad = Array.from({ length: n }, (_, i) => i % 2 === 1);
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [bad[i], bad[j]] = [bad[j], bad[i]]; }
+    const play = (side, late = 0) => {
+      const s = setup('delivery', seed, twist);
+      const D = s.env.duration;
+      const raw = (t) => t + ((twist ? 1.9 : 0) * t * t) / (2 * D);
+      const first = 1700 / 1.45 + 300;
+      const v = ((n - 1) * 152) / (raw(D - 700) - raw(first));
+      const r2 = seeded(seed);
+      for (let i = 1; i < n; i++) r2();
+      const xs = bad.map((_, i) => raw(first) * v + i * 152 + (i && i < n - 1 ? (r2() - 0.5) * 44 : 0));
+      let next = 0;
+      let t = 0;
+      for (; t <= D && !s.log.finished; t += 10) {
+        s.tick(t, false);
+        if (next < n && raw(t + 330 - late) * v >= xs[next]) { s.game.down(side(bad[next]), 460); next++; }
+      }
+      return { ...s, t };
+    };
+    const good = play((b) => (b ? 270 : 90));
+    assert.equal(good.game.quality(), 1, `seed ${seed}`);
+    assert.ok(good.log.finished && good.log.oops === 0 && good.t >= GAMES.delivery.minMs);
+    assert.ok(play((b) => (b ? 270 : 90), 50).game.quality() > 0.6, 'being a little late is fine');
+    assert.ok(play((b) => (b ? 270 : 90), 330).game.quality() < 0.5, 'dropping right above them is too late');
+    assert.ok(play(() => 90).game.quality() < 0.6);
   }
 });
