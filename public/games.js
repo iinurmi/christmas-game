@@ -120,6 +120,11 @@ const GUIDES = {
     if (!twist) return false;
     pair(g, y, (c, x, v) => pullSign(c, x, v, true, 1.4), (c, x, v) => pullSign(c, x, v, false, 1.4));
   },
+  shovel(g, y, twist) {
+    if (!twist) return false;
+    const yard = (c, x, v) => { box(c, x - 46, v + 14, 92, 40, 14, '#fff'); box(c, x - 50, v + 38, 100, 22, 4, '#a8683a'); };
+    pair(g, y, yard, (c, x, v) => { yard(c, x, v); umbrella(c, x, v, 46, 1); });
+  },
   curling(g, y, twist, t) { // without this, people rub all the way into the water
     [[100, 0, true], [260, -44, false]].forEach(([x, up, ok]) => {
       [[50, '#e4504a'], [36, '#fff'], [21, '#e4504a']].forEach(([size, color]) => circle(g, x, y + 8, size, color));
@@ -216,7 +221,7 @@ export const INFO = {
   tug: { title: 'Tug of War', verb: 'PULL!', line: 'tap tap tap', twistLine: 'only on green', change: 'Wait for green!', back: 'No waiting!', fail: 'snow', win: 'Heave-ho!', lose: 'Face first!', teams: true },
   curling: { title: 'Christmas Curling', verb: 'RUB!', line: 'stop on target', change: 'Slippery ice!', fail: 'snow', win: 'Bullseye ham!', lose: 'Off target!', teams: true },
   fight: { title: 'Snowball Fight', verb: 'THROW!', line: 'at other teams', twistLine: 'not at friends', change: 'Spare your friends!', fail: 'snow', win: 'Snow champions!', lose: 'Snowed under!', teams: true },
-  shovel: { title: 'Not My Snow', verb: 'SWIPE UP!', line: 'over the fence', twistLine: 'follow the arrow', change: 'Mind the arrows!', fail: 'snow', win: 'Clean yard!', lose: 'Snowed in!', teams: true },
+  shovel: { title: 'Not My Snow', verb: 'SWIPE!', line: 'at a team', change: 'Mind the umbrellas!', back: 'No umbrellas!', fail: 'snow', win: 'Cleanest yard!', lose: 'Snowed in!', teams: true },
   flight: { title: "Kuura's Night Flight", verb: 'DODGE!', line: 'the missiles', change: 'They follow you!', fail: 'soot', win: 'Clear skies!', lose: 'Singed beard!' },
 };
 /** What the card says. `seenOther`: this player has already played the other version in this room. */
@@ -2992,59 +2997,153 @@ function fight(env, r) {
   };
 }
 
+/** How much snow each yard has (0-1), from teams as { id, work, thrown }. Keep the same as `yardStrengths` in src/logic.js. */
+export const yardSnow = (teams) => teams.map((team) => {
+  const landed = teams.reduce((sum, x) => sum + (x === team ? 0 : x.thrown[team.id] ?? 0), 0) / Math.max(1, teams.length - 1);
+  return Math.round(100 * ((1 - team.work + 0.5 * landed) / 1.5)) / 100;
+});
+/** Opens over a yard in the harder version, and snow bounces off. `open` is 0-1. */
+function umbrella(g, x, y, size, open) {
+  const w = size * (0.15 + 0.85 * open);
+  line(g, [[x, y - size * 0.5], [x, y + size * 0.5]], '#8a5a34', 5);
+  [[1, '#e4504a'], [0.62, '#fff'], [0.24, '#e4504a']].forEach(([part, color]) => {
+    g.beginPath();
+    g.ellipse(x, y - size * 0.1, w * part, size * 0.75, 0, Math.PI, Math.PI * 2);
+    g.fillStyle = color;
+    g.fill();
+  });
+  circle(g, x, y - size * 0.85, 4, '#ffd84f');
+}
+/** The cleanest yard wins. A swipe throws a shovelful over the fence, into the yard it points at. */
 function shovel(env, r) {
-  const n = env.twist ? 18 : 24;
   const REST = 200; // nobody shovels faster than this, so a quicker screen is no help
-  const ways = Array.from({ length: n }, () => (r() < 0.5 ? -1 : 1));
+  const n = Math.ceil(env.duration / (env.twist ? 250 : 210)); // more than people manage
+  const FENCE = 190;
+  const OPENING = 250; // an umbrella stops nothing before it is open
   const throws = [];
+  const sent = {}; // shovelfuls into each team's yard
+  const landing = []; // the rivals' snow that is on its way here, for showing it
+  const heard = new Map();
+  const shown = new Map();
+  let done = 0;
   let from = null;
-  let last = { at: -9999, ok: true };
-  const done = () => throws.length;
-  const quality = () => clamp(done() / n);
-  const { follow, won } = contest(env, quality);
-  const dig = (way) => {
+  let last = -9999;
+  let pick = null; // with the arrow keys
+  let drawn = 0;
+  // Harder version: umbrellas open over the yards, by place and not by team, so that everyone has as many chances.
+  const covers = [];
+  if (env.twist) {
+    for (let at = 900 + r() * 500; at < env.duration - 600;) {
+      const until = at + 750 + r() * 250;
+      covers.push({ at, until, spot: r() });
+      at = until + 1000 + r() * 400;
+    }
+  }
+  const quality = () => clamp(done / n);
+  const thrown = () => Object.fromEntries(Object.entries(sent).map(([id, x]) => [id, x / n]));
+  /** Everyone's yard, own team first. The rules above never use this: news about rivals can be late. */
+  const yards = () => {
+    const own = thrown();
+    const teams = (env.teams?.() ?? []).sort((a, b) => b.mine - a.mine);
+    const average = (team, key) => team.members.reduce((sum, m) => sum + (key(m) || 0), 0) / Math.max(1, team.members.length);
+    const all = teams.map((team) => ({
+      ...team,
+      work: average(team, (m) => (m.me ? quality() : m.pull)),
+      thrown: Object.fromEntries(teams.map((x) => [x.id, average(team, (m) => (m.me ? own : m.thrown)?.[x.id])])),
+    }));
+    const snow = yardSnow(all);
+    return all.map((x, i) => ({ ...x, snow: snow[i] }));
+  };
+  const rivalTeams = () => (env.teams?.() ?? []).filter((x) => !x.mine);
+  const coverOf = (i, count, t) => covers.find((c) => t >= c.at && t < c.until && Math.floor(c.spot * count) === i);
+  const dig = (aim) => { // aim: 0 is the left end of the fence, 1 the right end
     const t = env.time();
-    if (t - last.at < REST || done() === n) return;
-    last = { at: t, ok: !env.twist || way === ways[done()] };
-    if (!last.ok) return env.oops();
-    throws.push(t);
-    if (done() % 4 === 0) env.good(); else env.sfx('swish');
+    if (t - last < REST || done === n) return;
+    last = t;
+    const rivals = rivalTeams();
+    const i = Math.min(rivals.length - 1, Math.floor(clamp(aim) * rivals.length));
+    const cover = coverOf(i, rivals.length, t);
+    const ok = !cover || t < cover.at + OPENING;
+    throws.push({ at: t, i, ok });
+    if (!ok) return env.oops();
+    done++;
+    if (rivals[i]) sent[rivals[i].id] = (sent[rivals[i].id] ?? 0) + 1;
+    if (done % 4 === 0) env.good(); else env.sfx('swish');
   };
   return {
     quality,
-    won,
+    thrown,
+    hold: 400, // time to see whose yard is the cleanest
+    won() {
+      const all = yards();
+      return all.length > 0 && all[0].work > 0 && all.every((x) => !x.work || x.snow >= all[0].snow);
+    },
     down: (x, y) => { from = [x, y]; },
     move(x, y) { // one swipe, one shovelful
       if (!from) return;
       const dx = x - from[0];
       const dy = y - from[1];
-      if (env.twist ? Math.abs(dx) < 40 : dy > -40) return;
+      if (dy > -20 || Math.hypot(dx, dy) < 56) return; // long enough to see where it points
+      const reach = Math.max(1, (from[1] - FENCE) / -dy);
+      const aim = (from[0] + dx * reach) / W;
       from = null;
-      dig(Math.sign(dx));
+      pick = null;
+      dig(aim);
     },
     up: () => { from = null; },
-    key: (d) => { if (env.twist ? d === 'left' || d === 'right' : d === 'up' || d === 'space') dig(d === 'left' ? -1 : 1); },
-    update() { env.progress(quality()); },
+    key(d) {
+      const count = Math.max(1, rivalTeams().length);
+      pick = Math.min(pick ?? Math.floor(count / 2), count - 1);
+      if (d === 'left') pick = Math.max(0, pick - 1);
+      else if (d === 'right') pick = Math.min(count - 1, pick + 1);
+      else if (d === 'up' || d === 'space') dig((pick + 0.5) / count);
+    },
+    update() { env.progress(quality(), thrown()); },
     draw(g, t) {
-      const { teams, rivals, incoming } = follow();
-      const depth = (team) => clamp(0.5 - (team?.lead || 0) * 0.8, 0.06, 1); // how much snow a yard has
-      night(g, t, 190);
+      const now = env.time(); // goes on after the time is up, while the last results arrive
+      const ease = 1 - Math.exp(-Math.max(0, now - drawn) / 220);
+      drawn = now;
+      const teams = yards().map((team) => {
+        const old = shown.get(team.id) ?? 1 / 1.5;
+        const depth = old + (team.snow - old) * ease;
+        shown.set(team.id, depth);
+        return { ...team, depth, value: 1 - depth };
+      });
+      const rivals = teams.filter((x) => !x.mine);
+      const mine = teams[0];
+      const cleanest = Math.min(...teams.map((x) => x.snow));
       const wide = W / Math.max(1, rivals.length);
+      const middle = (i) => wide * (i + 0.5);
+      rivals.forEach((team, i) => { // a new shovelful is on its way here
+        const share = team.thrown[mine?.id] ?? 0;
+        if (share > (heard.get(team.id) ?? 0) + 0.02) { heard.set(team.id, share); landing.push({ at: now, i }); }
+      });
+
+      night(g, t, 190);
+      const size = Math.min(56, wide * 0.42);
       rivals.forEach((team, i) => {
-        const x = wide * (i + 0.5);
-        const top = 206 - depth(team) * 78;
-        crew(g, team, x, top - 14, rivals.length > 2 ? 0.26 : 0.4, t);
-        box(g, wide * i + 5, top, wide - 10, 226 - top, 16, '#fff');
+        const top = 212 - team.depth * 84;
+        const hit = throws.findLast((x) => x.i === i && x.ok);
+        const bump = hit && now - hit.at > 380 ? Math.max(0, 1 - (now - hit.at - 380) / 160) * 7 : 0;
+        crew(g, team, middle(i), top - 14, rivals.length > 2 ? 0.26 : 0.4, t);
+        box(g, wide * i + 5, top - bump, wide - 10, 232 - top + bump, 16, '#fff');
+        const cover = coverOf(i, rivals.length, now);
+        if (cover) umbrella(g, middle(i), top - 24, size, Math.min(1, (now - cover.at) / OPENING, (cover.until - now) / 120));
       });
       for (let i = 0; i < 13; i++) { // the fence
         box(g, i * 29 + 1, 196, 21, 54, 4, '#a8683a');
         poly(g, [[i * 29 + 1, 199], [i * 29 + 11.5, 186], [i * 29 + 22, 199]], '#a8683a');
       }
-      box(g, -5, 214, W + 10, 10, 0, '#8a5230');
+      box(g, -5, 210, W + 10, 30, 0, '#8a5230');
+      rivals.forEach((team, i) => {
+        box(g, wide * i + 5, 212, wide - 10, 26, 8, team.color);
+        if (pick === i) { g.strokeStyle = '#ffd84f'; g.lineWidth = 4; g.strokeRect(wide * i + 4, 211, wide - 8, 28); }
+        fitText(g, `${done && team.snow === cleanest ? '★ ' : ''}${team.name}`, middle(i), 226, 17, wide - 18, '#fff', { outline: INK });
+      });
       g.fillStyle = '#6f93b8';
       g.fillRect(0, 248, W, H - 248);
-      const top = 470 - depth(teams[0]) * 150;
-      const lift = Math.max(0, 1 - (t - last.at) / 180);
+      const top = 480 - (mine?.depth ?? 0.6) * 170;
+      const lift = Math.max(0, 1 - (now - last) / 180);
       elf(g, 84, top - 26, 0.9, { color: env.color, mood: 'happy', t: 0 });
       line(g, [[122, top - 34], [178, top + 8 - lift * 74]], '#8a5a3c', 8);
       box(g, 166, top - 4 - lift * 74, 46, 26, 7, '#e4504a');
@@ -3052,22 +3151,24 @@ function shovel(env, r) {
       g.ellipse(W / 2, top + 210, 250, 212, 0, 0, Math.PI * 2);
       g.fillStyle = '#fff';
       g.fill();
-      throws.forEach((at, i) => {
-        const p = (t - at) / 480;
-        if (p >= 1) return;
-        const x = wide * ((i % Math.max(1, rivals.length)) + 0.5);
-        for (let j = 0; j < 4; j++) circle(g, 190 + (x - 190) * p + (j - 1.5) * 9, top - 40 + (150 - top + 40) * p - Math.sin(p * Math.PI) * 50 + (j % 2) * 9, 12 - p * 5, '#fff');
-      });
-      incoming.forEach((at, i) => {
-        const p = (t - at) / 520;
-        if (p >= 1) return;
-        const x = wide * ((i % Math.max(1, rivals.length)) + 0.5);
-        for (let j = 0; j < 4; j++) circle(g, x + (250 + ((i * 53) % 80) - x) * p + (j - 1.5) * 9, 150 + (top + 20 - 150) * p - Math.sin(p * Math.PI) * 60 + (j % 2) * 9, 12, '#dbe8f6');
-      });
-      if (!last.ok && t - last.at < 400) text(g, 'Other way!', W / 2, 288, 30, '#ffd84f', { outline: INK });
-      if (done() === n) text(g, 'All clear!', W / 2, 440, 34, '#24945f');
-      else if (env.twist) arrow(g, 270, top + 74, ways[done()], '#e4504a', 0.8);
-      else if (!done()) finger(g, 270, top + 96 - ((t % 800) / 800) * 74, true);
+      const clump = (x, y, r0, color) => { for (let j = 0; j < 4; j++) circle(g, x + (j - 1.5) * 9, y + (j % 2) * 9, r0, color); };
+      for (const { at, i, ok } of throws) {
+        const p = (now - at) / 480;
+        const x = middle(Math.max(0, i));
+        if (p < 1) clump(190 + (x - 190) * p, top - 40 + (150 - top + 40) * p - Math.sin(p * Math.PI) * 50, 12 - p * 5, '#fff');
+        else if (!ok && p < 2) clump(x + (p - 1) * 30, 130 + (p - 1) ** 2 * 260, 7, '#fff'); // bounced off
+      }
+      for (const { at, i } of landing) {
+        const p = (now - at) / 520;
+        if (p < 1) clump(middle(i) + (250 + ((i * 53) % 80) - middle(i)) * p, 150 + (top + 20 - 150) * p - Math.sin(p * Math.PI) * 60, 12, '#dbe8f6');
+      }
+      if (done && mine?.snow === cleanest) text(g, '★ Cleanest!', 262, 266, 20, '#ffd84f', { outline: INK });
+      if (throws.length && !throws.at(-1).ok && now - last < 500) text(g, 'Blocked!', W / 2, 300, 30, '#ffd84f', { outline: INK });
+      if (!throws.length) { // swipes at one yard after another
+        const p = (t % 900) / 900;
+        const x = middle(Math.floor(t / 900) % Math.max(1, rivals.length));
+        finger(g, W / 2 + (x - W / 2) * p * 0.6, 450 - p * 150, true);
+      }
       powerBar(g, teams);
     },
   };

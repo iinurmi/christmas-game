@@ -14,7 +14,7 @@ function setup(id, seed, twist, make = rawGame) {
   const log = { finished: false, oops: 0 };
   const env = {
     seed, twist, speed: 1.45, duration: Math.round(GAMES[id].ms / 1.27), color: '#fff', sfx() {}, good() {}, progress() {},
-    teams: () => [0, 1, 2].map((id) => ({ name: `T${id}`, mine: id === 1, color: `#${id}`, members: [0, 1].map((k) => ({ name: `P${id}${k}`, color: '#fff', character: id * 2 + k, me: id === 1 && !k, pull: Math.min(1, now / 20000) })) })),
+    teams: () => [0, 1, 2].map((id) => ({ id, name: `T${id}`, mine: id === 1, color: `#${id}`, members: [0, 1].map((k) => ({ name: `P${id}${k}`, color: '#fff', character: id * 2 + k, me: id === 1 && !k, pull: Math.min(1, now / 20000) })) })),
     time: () => now, oops: () => { log.oops++; }, finish: () => { log.finished = true; },
   };
   const game = make(id, env);
@@ -123,7 +123,7 @@ test('picture guides draw for both versions', () => {
 test('only the less obvious challenges have a picture', () => {
   const has = (twist) => Object.keys(INFO).filter((id) => drawGuide(g, id, twist, 326, 0)).sort();
   assert.deepEqual(has(false), ['candles', 'curling', 'delivery', 'drop', 'globe', 'lights', 'list', 'shop']);
-  assert.deepEqual(has(true), ['candles', 'curling', 'delivery', 'drop', 'globe', 'ham', 'lights', 'list', 'pekoni', 'shop', 'tug', 'wrap']);
+  assert.deepEqual(has(true), ['candles', 'curling', 'delivery', 'drop', 'globe', 'ham', 'lights', 'list', 'pekoni', 'shop', 'shovel', 'tug', 'wrap']);
 });
 
 test('cards stay short, and only mention a change to players who saw the other version', () => {

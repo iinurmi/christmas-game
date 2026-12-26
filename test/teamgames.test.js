@@ -1,8 +1,8 @@
 // Team against team: fair points, whatever the phone or the network is like.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GAMES, ROUNDS, botResult, buildRounds, livePoints } from '../src/logic.js';
-import { INFO, makeGame, seeded } from '../public/games.js';
+import { GAMES, ROUNDS, botResult, buildRounds, checkThrown, livePoints, yardStrengths } from '../src/logic.js';
+import { INFO, makeGame, rawGame, seeded, yardSnow } from '../public/games.js';
 import { FAST, sleep, startApp } from './helpers.js';
 
 const VERSUS = Object.keys(GAMES).filter((g) => GAMES[g].teams);
@@ -33,7 +33,7 @@ function play(id, seed, twist, { frame = 16, delay = 0, rivals = () => 0 }) {
   let finished = false;
   const env = {
     seed, twist, speed: 1.2, duration: Math.round(GAMES[id].ms / 1.15), color: '#fff', sfx() {}, good() {}, oops() {}, progress() {}, time: () => now, finish: () => { finished = true; },
-    teams: () => [0, 1].map((t) => ({ mine: !t, color: `#${t}`, name: `T${t}`, members: [{ name: 'A', color: '#fff', character: t, me: !t, pull: rivals(now) }, { name: 'B', color: '#fff', character: t + 2, me: false, pull: rivals(now) }] })),
+    teams: () => [0, 1].map((t) => ({ id: t, mine: !t, color: `#${t}`, name: `T${t}`, members: [{ name: 'A', color: '#fff', character: t, me: !t, pull: rivals(now) }, { name: 'B', color: '#fff', character: t + 2, me: false, pull: rivals(now) }] })),
   };
   const game = makeGame(id, env);
   // The same intentions for everyone: steady tugs, swipes at a steady pace, and taps at fixed times and places.
@@ -41,7 +41,7 @@ function play(id, seed, twist, { frame = 16, delay = 0, rivals = () => 0 }) {
   const acts = [];
   if (id === 'tug') for (let at = 100; at < env.duration - 200; at += 160) acts.push([at, () => game.down(180, 430)]);
   if (id === 'curling') for (let at = 100; at < env.duration * 0.45; at += 40) acts.push([at, () => { game.down(100, 300); game.move(150, 300); game.up(); }]);
-  if (id === 'shovel') for (let at = 300; at < env.duration - 200; at += 330) acts.push([at, () => { game.down(180, 400); game.move(twist ? 260 : 180, 300); game.up(); }]);
+  if (id === 'shovel') for (let at = 300; at < env.duration - 200; at += 330) acts.push([at, () => { game.down(180, 400); game.move(180, 300); game.up(); }]);
   if (id === 'fight') for (let at = 500; at < env.duration - 200; at += 260) { const spot = [64 + Math.floor(r() * 3) * 116, r() < 0.5 ? 172 : 344]; acts.push([at, () => game.down(...spot)]); }
   const events = [...acts.map(([at, fn]) => [at + delay, fn]), ...Array.from({ length: Math.floor(env.duration / frame) }, (_, i) => [i * frame, () => { game.update?.(now); game.draw(g, now); }])].sort((a, b) => a[0] - b[0]);
   for (const [at, fn] of events) { if (finished) break; now = at; fn(); }
@@ -54,7 +54,8 @@ test('a slow phone gives the same result as a fast one', () => {
     const slow = play(id, seed, twist, { frame: 66 });
     if (id === 'curling') assert.ok(fast > 0.3 && Math.abs(slow - fast) < 0.005, `${slow} ${fast}`); // the ham glides, so the last picture matters a hair
     else assert.equal(slow, fast, `${id}: 15 pictures a second instead of 120`);
-    if (id !== 'fight') assert.ok(Math.abs(play(id, seed, twist, { delay: 55 }) - fast) < 0.06);
+    // A shovelful at the very edge of an umbrella can go either way: at most two of about 30 here.
+    if (id !== 'fight') assert.ok(Math.abs(play(id, seed, twist, { delay: 55 }) - fast) < (id === 'shovel' ? 0.065 : 0.06));
   }
 });
 
@@ -64,6 +65,107 @@ test('late or missing news about the rivals never changes your own result', () =
     assert.equal(play(id, seed, true, { rivals: () => 0 }), smooth);
     assert.equal(play(id, seed, true, { rivals: (t) => Math.floor(t / 3000) / 3 }), smooth);
   }
+});
+
+/** Not My Snow with three rivals, for swiping at will. */
+function snowGame(twist, seed = 1) {
+  const s = { now: 0, oops: 0 };
+  s.env = {
+    seed, twist, speed: 1.2, duration: 8000, color: '#fff', sfx() {}, good() {}, oops() { s.oops++; }, progress() {}, finish() {}, time: () => s.now,
+    teams: () => [4, 7, 2, 5].map((id) => ({ id, mine: id === 7, name: 'T' + id, color: '#' + id, members: [{ me: id === 7, name: 'A', color: '#fff', character: 1, pull: 0.5, thrown: {} }] })),
+  };
+  s.game = rawGame('shovel', s.env);
+  s.swipe = (from, to) => { s.now += 250; s.game.down(...from); s.game.move(...to); s.game.up(); };
+  return s;
+}
+
+test('shovel: the snow lands in the yard you swipe at', () => {
+  const s = snowGame(false);
+  s.swipe([180, 430], [130, 330]); // towards the left yard
+  s.swipe([180, 430], [180, 330]); // straight up
+  s.swipe([180, 430], [230, 330]); // towards the right yard
+  s.swipe([300, 430], [300, 340]); // straight up, on the right
+  const n = s.game.quality() / 4;
+  assert.deepEqual(s.game.thrown(), { 4: n, 2: n, 5: 2 * n }, 'rivals from left to right are 4, 2 and 5');
+  s.swipe([180, 430], [180, 420]);
+  s.swipe([180, 330], [180, 430]);
+  assert.equal(s.game.quality(), 4 * n, 'too short, and the wrong way');
+  for (const d of ['left', 'left', 'left', 'up']) { s.now += 250; s.game.key(d); }
+  assert.equal(s.game.thrown()[4], 2 * n, 'arrow keys choose a yard too');
+});
+
+test('shovel: snow bounces off an open umbrella, and another yard is always free', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = snowGame(true, seed);
+    let blocked = 0;
+    while (s.now < 7400) {
+      const before = s.oops;
+      s.swipe([180, 430], [180, 330]);
+      if (s.oops === before) continue;
+      blocked++;
+      const done = s.game.quality();
+      s.swipe([60, 430], [60, 330]);
+      assert.ok(s.game.quality() > done, 'the next yard is open');
+    }
+    const thrown = Object.values(s.game.thrown()).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(thrown - s.game.quality()) < 1e-9, 'blocked snow counts for nothing');
+    assert.equal(s.oops, blocked);
+  }
+});
+
+test('shovel: the cleanest yard wins, and phones and the server agree on it', () => {
+  const team = (id, work, thrown = {}) => ({ id, work, thrown });
+  const same = (teams) => {
+    const strengths = yardStrengths(teams);
+    yardSnow(teams).forEach((snow, i) => { if (teams[i].work) assert.ok(Math.abs(1 - snow - strengths[i]) < 0.011); });
+    return strengths;
+  };
+  const [a, b] = same([team(0, 0.6, { 1: 0.6 }), team(1, 0.5, { 0: 0.5 })]);
+  assert.ok(a > b, 'with two teams the better shoveller wins');
+  const aimed = same([team(0, 0.6, { 1: 0.6 }), team(1, 0.6, { 0: 0.6 }), team(2, 0.6, { 0: 0.6 })]);
+  assert.ok(aimed[2] > aimed[1] && aimed[1] > aimed[0], 'being aimed at costs');
+  const ganged = same([team(0, 0.9, { 1: 0.9 }), team(1, 0.2, { 0: 0.2 }), team(2, 0.2, { 0: 0.2 })]);
+  assert.equal(Math.max(...ganged), ganged[0], 'a much better shoveller wins anyway');
+  assert.deepEqual(yardStrengths([team(0, 0), team(1, 0)]), [0, 0], 'doing nothing gives nothing');
+  const r = seeded(3);
+  for (let i = 0; i < 300; i++) {
+    const teams = [0, 1, 2, 3].map((id) => { const work = r(); return team(id, work, { [(id + 1) % 4]: work / 2, [(id + 2) % 4]: work / 2 }); });
+    for (const x of same(teams)) assert.ok(x >= 0 && x <= 1);
+  }
+});
+
+test('shovel: impossible throws are refused', () => {
+  assert.deepEqual(checkThrown(undefined, 0.5, [1, 2]), {});
+  assert.deepEqual(checkThrown({ 1: 0.2, 2: 0.3 }, 0.5, [1, 2]), { 1: 0.2, 2: 0.3 });
+  for (const wrong of [{ 1: 0.6 }, { 0: 0.1 }, { 1: -0.1 }, { 1: '0.1' }, { 1: null }, [0.1], 'x', null, { 1: 0.3, 2: 0.3 }]) assert.throws(() => checkThrown(wrong, 0.5, [1, 2]));
+});
+
+test('shovel: aimed snow decides the points on the server', async () => {
+  const s = await startApp({ rooms: { ...FAST, teamGraceMs: 700, scoresMs: 300 } });
+  const a = await s.player('A');
+  await a.post('games', { games: ['shovel'] });
+  const all = [a];
+  for (const name of ['B', 'C', 'D', 'E', 'F']) all.push(await s.player(name, a.code));
+  await a.post('teams', { size: 2 });
+  await a.post('start');
+  const st = await a.until((x) => x.phase === 'play');
+  const where = { round: 0, game: st.gameNo };
+  await sleep(st.round.startAt - st.now + 30);
+  const [first, second, third] = st.teams.map((x) => x.id);
+  const teamOf = (p) => st.players.find((x) => x.name === 'ABCDEF'[all.indexOf(p)]).team;
+  const wrong = await a.post('progress', { ...where, progress: 0.2, thrown: { [teamOf(a)]: 0.1 } });
+  assert.equal(wrong.status, 400, 'nobody throws into their own yard');
+  // Everybody shovels as much, but the first team gets the snow of both others.
+  const target = { [first]: second, [second]: first, [third]: first };
+  await a.post('progress', { ...where, progress: 0.2, thrown: { [target[teamOf(a)]]: 0.2 } });
+  await sleep(50);
+  assert.ok(all[1].states.some((x) => x.type === 'progress' && x.thrown[target[teamOf(a)]] === 0.2), 'the others see it live');
+  for (const p of all) assert.equal((await p.post('result', { ...where, quality: 0.5, timeMs: 20, oops: 0, thrown: { [target[teamOf(p)]]: 0.5 } })).status, 200);
+  const end = await a.until((x) => x.phase === 'scores' && x.round.index === 0);
+  const points = Object.fromEntries(end.teams.map((x) => [x.id, x.points]));
+  assert.equal(points[third], 100 * end.round.times);
+  assert.ok(points[third] > points[second] && points[second] > points[first] && points[first] > 0, JSON.stringify(points));
+  await s.stop();
 });
 
 test('fight: throwing wildly does not win', () => {
