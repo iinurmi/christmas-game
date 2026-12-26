@@ -47,7 +47,11 @@ export const GAMES = {
   wine: { ms: 10000, minMs: 1800 },
   saw: { ms: 10000, minMs: 1500, pace: [0.3, 1] },
   delivery: { ms: 9500, minMs: 3000 },
+  photo: { ms: 9000, minMs: 1500, pace: [0.35, 1] }, // includes a second to look at the photo
+  nose: { ms: 9500, minMs: 1300 },
+  mug: { ms: 10500, minMs: 2500, pace: [0.6, 1] },
   tug: { ms: 9500, minMs: 3000, teams: true },
+  curling: { ms: 9500, minMs: 3000, teams: true, aim: 0.65 }, // aim: where the target is. Keep CURLING_AIM in public/games.js the same.
 };
 
 const cleanText = (input) => [...input.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 14).join('').trim();
@@ -162,8 +166,11 @@ export function teamPoints(rule, points) {
 }
 
 /** Points for each team in a shared live challenge, from how hard each one pulled (0-1).
- * The winner gets everything, the others up to 70. */
-export function livePoints(round, pulls) {
+ * With an `aim`, the closest to it wins instead of the strongest. The winner gets everything, the others up to 70. */
+export function livePoints(round, strengths) {
+  const { aim } = GAMES[round.game];
+  // Rounded, so teams that look equally close share the win. public/games.js has the same sum in `closeness`.
+  const pulls = aim ? strengths.map((x) => Math.round(100 * Math.max(0, 1 - Math.abs(x - aim) / aim)) / 100) : strengths;
   const best = Math.max(0, ...pulls);
   return pulls.map((x) => (best ? Math.round(x === best ? 100 : (70 * x) / best) * round.times : 0));
 }
@@ -212,9 +219,9 @@ export const BOT_SKILLS = [0.45, 0.65, 0.85]; // rough average quality of a weak
 export function botResult(round, skill, rand = Math.random) {
   const flop = rand() < 0.25 * (1 - skill);
   const raw = flop ? rand() * 0.25 : skill + (rand() - 0.5) * 0.5;
-  const { pace, minMs, teams } = GAMES[round.game];
+  const { pace, minMs, teams, aim } = GAMES[round.game];
   // Full marks in a team challenge are 14 taps a second, more than people manage. Elsewhere trying gives something, as for people.
-  const quality = teams ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : raw > 0.95 ? 1 : Math.max(0.2, raw);
+  const quality = aim ? Math.min(1, Math.max(0.05, aim + (rand() - 0.5) * (1.3 - skill))) : teams ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : raw > 0.95 ? 1 : Math.max(0.2, raw);
   const share = pace ? pace[1] - (pace[1] - pace[0]) * (skill * 0.6 + rand() * 0.35) : 0.9 + rand() * 0.1;
   const timeMs = Math.min(round.duration, Math.max(minMs, Math.round(round.duration * share)));
   return { quality, timeMs, oops: Math.floor(rand() * (1 - quality) * 6) };
