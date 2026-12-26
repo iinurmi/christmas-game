@@ -1,7 +1,7 @@
 // The minigames. Each one gets the same `seed` on every phone, so everybody plays the same layout.
 // A game object has: draw(g, t), quality() 0..1, and optionally update(t), down(x, y), move(x, y), up(x, y), key(dir).
 // It calls env.finish() when the player is done, env.oops() on a mistake and env.good() on a hit.
-import { W, H, COLORS, CREAM, INK, bigExtras, bigHat, box, circle, coal, elf, fitText, gift, line, mark, night, ornament, poly, room, santa, star, text } from './art.js';
+import { W, H, COLORS, CREAM, INK, bigExtras, bigHat, box, circle, coal, elf, fitText, gift, line, mark, night, ornament, poly, room, santa, santaHat, star, text } from './art.js';
 
 export function seeded(seed) {
   let a = seed >>> 0;
@@ -202,7 +202,7 @@ export const INFO = {
   sprout: { title: 'Sprout Tennis', verb: 'WHACK!', line: 'the sprouts back', change: 'High throws!', fail: 'stars', win: 'Game, set, sprout!', lose: 'Eat your greens!' },
   hockey: { title: 'Gingerbread Hockey', verb: 'SHOOT!', line: 'swipe to score', change: 'Bigger goalie!', fail: 'snow', win: 'What a shot!', lose: 'Iced out!' },
   candy: { title: 'Candy Cruncher', verb: 'EAT!', line: 'tap tap tap', change: 'Bigger box!', fail: 'ribbon', win: 'Sugar rush!', lose: 'Tummy ache!' },
-  traffic: { title: 'Christmas Traffic', verb: 'DODGE!', line: 'the traffic', change: 'Icy road!', fail: 'snow', win: 'Home for Christmas!', lose: 'Honk honk!' },
+  traffic: { title: 'Christmas Traffic', verb: 'DODGE!', line: 'the traffic', change: 'Fast and icy!', fail: 'snow', win: 'Home for Christmas!', lose: 'Honk honk!' },
   railway: { title: "Tuomo Tonttu's Railway", verb: 'REPAIR!', line: "Tuomo Tonttu's railway", change: 'More switches!', fail: 'snow', win: 'All aboard!', lose: 'Off the rails!' },
   porridge: { title: "Elina-muori's Porridge", verb: 'ADD MILK!', line: 'for Elina-muori', change: 'The pot moves!', fail: 'snow', win: 'Creamy!', lose: 'Spilled milk!' },
   swap: { title: 'Present Shuffle', verb: 'FOLLOW!', line: 'the star', change: 'One more present!', fail: 'soot', win: 'Eagle eyes!', lose: 'Just coal!' },
@@ -215,6 +215,9 @@ export const INFO = {
   mug: { title: 'Glögi Slide', verb: 'SLIDE!', line: 'to the elf', change: 'Moving elf!', fail: 'stars', win: 'Kippis!', lose: 'Still thirsty!' },
   tug: { title: 'Tug of War', verb: 'PULL!', line: 'tap tap tap', twistLine: 'only on green', change: 'Wait for green!', back: 'No waiting!', fail: 'snow', win: 'Heave-ho!', lose: 'Face first!', teams: true },
   curling: { title: 'Christmas Curling', verb: 'RUB!', line: 'stop on target', change: 'Slippery ice!', fail: 'snow', win: 'Bullseye ham!', lose: 'Off target!', teams: true },
+  fight: { title: 'Snowball Fight', verb: 'THROW!', line: 'at other teams', twistLine: 'not at friends', change: 'Spare your friends!', fail: 'snow', win: 'Snow champions!', lose: 'Snowed under!', teams: true },
+  shovel: { title: 'Not My Snow', verb: 'SWIPE UP!', line: 'over the fence', twistLine: 'follow the arrow', change: 'Mind the arrows!', fail: 'snow', win: 'Clean yard!', lose: 'Snowed in!', teams: true },
+  flight: { title: "Kuura's Night Flight", verb: 'DODGE!', line: 'the missiles', change: 'They follow you!', fail: 'soot', win: 'Clear skies!', lose: 'Singed beard!' },
 };
 /** What the card says. `seenOther`: this player has already played the other version in this room. */
 export function cardText(id, twist, seenOther) {
@@ -1650,7 +1653,7 @@ function vehicle(g, kind, x, y, t) {
 function traffic(env, r) {
   const n = 7;
   const Y = 404;
-  const view = 1750 / env.speed; // how long before a crash the traffic can be seen
+  const view = (env.twist ? 900 : 1450) / env.speed; // how long before a crash the traffic can be seen: on ice only one wave at a time
   const first = 1500;
   const gap = (env.duration - 450 - first) / (n - 1);
   let free = 1; // the sleigh starts in the middle, so the first gap is somewhere else
@@ -2769,7 +2772,7 @@ function pullSign(g, x, y, go, s = 1) {
     text(g, go ? 'PULL' : 'WAIT', 0, 1, 20, '#fff');
   });
 }
-/** env.teams() gives every team as { name, color, mine, members: [{ me, color, character, pull }] }, updated live.
+/** env.teams() gives every team as { name, color, mine, members: [{ me, name, color, character, pull }] }, updated live.
  * The team's strength is its average, so a bigger team has no advantage. */
 function tug(env, r) {
   const FULL = (env.duration / 1000) * 14; // taps nobody reaches: full strength
@@ -2869,6 +2872,476 @@ function tug(env, r) {
     },
   };
 }
+// ---------- team against team ----------
+// What rivals do arrives late and unevenly over the network, so it is only ever shown, never used in the rules:
+// quality() depends on nothing but this player's own touches and own clock. The server compares the teams at the end.
+
+/** Follows the teams, own team first. `value` glides to the latest strength, and `lead` compares it with the others' average.
+ * `incoming` has the times when a rival did something, for showing it. */
+function contest(env, quality) {
+  const shown = new Map();
+  const incoming = [];
+  let last = 0;
+  let heard = 0;
+  const now = () => (env.teams?.() ?? [])
+    .map((x) => ({ ...x, strength: x.members.reduce((sum, m) => sum + (m.me ? quality() : m.pull), 0) / Math.max(1, x.members.length) }))
+    .sort((a, b) => b.mine - a.mine);
+  const follow = () => {
+    const t = env.time(); // goes on after the time is up, while the last results arrive
+    const k = 1 - Math.exp(-Math.max(0, t - last) / 220);
+    last = t;
+    const teams = now().map((team) => {
+      const old = shown.get(team.color) ?? 0;
+      const value = old + (team.strength - old) * k;
+      shown.set(team.color, value);
+      return { ...team, value };
+    });
+    const rivals = teams.filter((x) => !x.mine);
+    const sum = rivals.reduce((a, x) => a + x.strength, 0);
+    if (sum > heard + 0.03) { heard = sum; incoming.push(t); }
+    const all = teams.reduce((a, x) => a + x.value, 0);
+    for (const x of teams) x.lead = teams.length > 1 ? x.value - (all - x.value) / (teams.length - 1) : 0;
+    return { teams, rivals, incoming };
+  };
+  const won = () => {
+    const all = now();
+    return all.length > 0 && all[0].strength > 0 && all.every((x) => x.strength <= all[0].strength);
+  };
+  return { follow, won };
+}
+/** One bar shared by the teams: the stronger a team, the bigger its part. */
+function powerBar(g, teams) {
+  const width = W - 74; // leaves room for the 2x and 3x badge
+  const all = teams.reduce((a, x) => a + 0.5 + x.value, 0);
+  let x = 12;
+  box(g, x - 4, 10, width + 8, 30, 10, INK);
+  for (const team of teams) {
+    const w = (width * (0.5 + team.value)) / all;
+    box(g, x + 1, 14, w - 2, 22, 6, team.color);
+    if (team.mine) fitText(g, 'YOU', x + w / 2, 26, 16, w - 10, '#fff', { outline: INK });
+    x += w;
+  }
+}
+const crew = (g, team, x, y, s, t) => team.members.forEach((m, i) => {
+  elf(g, x + (i - (team.members.length - 1) / 2) * 78 * s, y, s, { color: team.color, character: m.character, mood: 'happy', t: t + i * 60 });
+});
+
+function fight(env, r) {
+  const HOLES = [0, 1, 2, 3, 4, 5].map((i) => [64 + (i % 3) * 116, i < 3 ? 172 : 344]);
+  const step = 620 / env.speed;
+  const up = 1250 / env.speed;
+  const pops = [];
+  for (let at = 300; at + up < env.duration - 100; at += step) {
+    const free = [0, 1, 2, 3, 4, 5].filter((h) => !pops.slice(-3).some((p) => p.hole === h));
+    pops.push({ at, hole: free[Math.floor(r() * free.length)], who: r(), mate: r() < 0.35 && env.twist, hit: null });
+  }
+  pops[0].mate = false;
+  const total = pops.filter((p) => !p.mate).length;
+  let wrong = 0;
+  let missed = 0;
+  let ball = null;
+  const quality = () => clamp((pops.filter((p) => p.hit !== null && !p.mate).length - wrong - missed * 0.3) / total);
+  const { follow, won } = contest(env, quality);
+  const showing = (p, t) => t >= p.at && t < p.at + up && p.hit === null;
+  return {
+    quality,
+    won,
+    down(x, y) {
+      const t = env.time();
+      const p = pops.find((q) => showing(q, t) && Math.abs(x - HOLES[q.hole][0]) < 54 && y > HOLES[q.hole][1] - 84 && y < HOLES[q.hole][1] + 62);
+      ball = { x, y, at: t };
+      if (!p) { missed++; env.oops(); return; }
+      p.hit = t;
+      if (p.mate) { wrong++; env.oops(); } else env.good();
+    },
+    update() { env.progress(quality()); },
+    draw(g, t) {
+      const { teams, rivals, incoming } = follow();
+      const foes = rivals.flatMap((team) => team.members.map((m) => ({ ...m, color: team.color })));
+      const mates = (teams[0]?.members || []).filter((m) => !m.me).map((m) => ({ ...m, color: teams[0].color }));
+      night(g, t, 80);
+      HOLES.forEach(([x, y], hole) => {
+        const p = pops.find((q) => q.hole === hole && t >= q.at && t < (q.hit === null ? q.at + up : q.hit + 380));
+        const list = p?.mate ? mates : foes;
+        const who = p && list[Math.floor(p.who * list.length)];
+        if (who) {
+          const rise = p.hit === null ? Math.min(1, (t - p.at) / 130, (p.at + up - t) / 130) : 1 - clamp((t - p.hit - 180) / 200);
+          g.save();
+          g.beginPath();
+          g.rect(x - 62, y - 100, 124, 122);
+          g.clip();
+          elf(g, x, y + (1 - rise) * 105, 0.72, { color: who.color, character: who.character, mood: p.hit === null ? 'happy' : 'sad', t: 0 });
+          if (p.hit !== null) for (let i = 0; i < 7; i++) circle(g, x + Math.cos(i * 0.9) * (6 + (t - p.hit) / 12), y - 12 + Math.sin(i * 0.9) * (6 + (t - p.hit) / 12), 8, '#fff');
+          g.restore();
+        }
+        box(g, x - 54, y + 18, 108, 46, 16, '#aebfdc');
+        box(g, x - 54, y + 14, 108, 44, 16, '#fff');
+        if (who) fitText(g, who.name, x, y + 37, 18, 92, INK);
+        if (who && p.mate && p.hit === null) { box(g, x - 40, y - 100, 80, 22, 8, '#fff'); text(g, 'FRIEND', x, y - 88, 16, '#24945f'); }
+        if (who && p.mate && p.hit !== null) mark(g, false, x, y - 40, 20);
+      });
+      elf(g, W / 2, 478, 0.6, { color: env.color, mood: 'happy', t: 0 });
+      if (ball && t - ball.at < 170) {
+        const p = (t - ball.at) / 170;
+        circle(g, W / 2 + 28 + (ball.x - W / 2 - 28) * p, 455 + (ball.y - 455) * p, 15 - p * 5, '#fff');
+      }
+      // what the rivals throw lands on the edges, so it never covers a target
+      incoming.forEach((at, i) => { if (t - at < 900) for (let j = 0; j < 4; j++) circle(g, (i % 2 ? W : 0) + (j - 1.5) * 9, 90 + ((i * 137) % 330) + (j % 2) * 14 + (t - at) / 30, 12 * (1 - (t - at) / 900), '#fff'); });
+      powerBar(g, teams);
+    },
+  };
+}
+
+function shovel(env, r) {
+  const n = env.twist ? 18 : 24;
+  const REST = 200; // nobody shovels faster than this, so a quicker screen is no help
+  const ways = Array.from({ length: n }, () => (r() < 0.5 ? -1 : 1));
+  const throws = [];
+  let from = null;
+  let last = { at: -9999, ok: true };
+  const done = () => throws.length;
+  const quality = () => clamp(done() / n);
+  const { follow, won } = contest(env, quality);
+  const dig = (way) => {
+    const t = env.time();
+    if (t - last.at < REST || done() === n) return;
+    last = { at: t, ok: !env.twist || way === ways[done()] };
+    if (!last.ok) return env.oops();
+    throws.push(t);
+    if (done() % 4 === 0) env.good(); else env.sfx('swish');
+  };
+  return {
+    quality,
+    won,
+    down: (x, y) => { from = [x, y]; },
+    move(x, y) { // one swipe, one shovelful
+      if (!from) return;
+      const dx = x - from[0];
+      const dy = y - from[1];
+      if (env.twist ? Math.abs(dx) < 40 : dy > -40) return;
+      from = null;
+      dig(Math.sign(dx));
+    },
+    up: () => { from = null; },
+    key: (d) => { if (env.twist ? d === 'left' || d === 'right' : d === 'up' || d === 'space') dig(d === 'left' ? -1 : 1); },
+    update() { env.progress(quality()); },
+    draw(g, t) {
+      const { teams, rivals, incoming } = follow();
+      const depth = (team) => clamp(0.5 - (team?.lead || 0) * 0.8, 0.06, 1); // how much snow a yard has
+      night(g, t, 190);
+      const wide = W / Math.max(1, rivals.length);
+      rivals.forEach((team, i) => {
+        const x = wide * (i + 0.5);
+        const top = 206 - depth(team) * 78;
+        crew(g, team, x, top - 14, rivals.length > 2 ? 0.26 : 0.4, t);
+        box(g, wide * i + 5, top, wide - 10, 226 - top, 16, '#fff');
+      });
+      for (let i = 0; i < 13; i++) { // the fence
+        box(g, i * 29 + 1, 196, 21, 54, 4, '#a8683a');
+        poly(g, [[i * 29 + 1, 199], [i * 29 + 11.5, 186], [i * 29 + 22, 199]], '#a8683a');
+      }
+      box(g, -5, 214, W + 10, 10, 0, '#8a5230');
+      g.fillStyle = '#6f93b8';
+      g.fillRect(0, 248, W, H - 248);
+      const top = 470 - depth(teams[0]) * 150;
+      const lift = Math.max(0, 1 - (t - last.at) / 180);
+      elf(g, 84, top - 26, 0.9, { color: env.color, mood: 'happy', t: 0 });
+      line(g, [[122, top - 34], [178, top + 8 - lift * 74]], '#8a5a3c', 8);
+      box(g, 166, top - 4 - lift * 74, 46, 26, 7, '#e4504a');
+      g.beginPath();
+      g.ellipse(W / 2, top + 210, 250, 212, 0, 0, Math.PI * 2);
+      g.fillStyle = '#fff';
+      g.fill();
+      throws.forEach((at, i) => {
+        const p = (t - at) / 480;
+        if (p >= 1) return;
+        const x = wide * ((i % Math.max(1, rivals.length)) + 0.5);
+        for (let j = 0; j < 4; j++) circle(g, 190 + (x - 190) * p + (j - 1.5) * 9, top - 40 + (150 - top + 40) * p - Math.sin(p * Math.PI) * 50 + (j % 2) * 9, 12 - p * 5, '#fff');
+      });
+      incoming.forEach((at, i) => {
+        const p = (t - at) / 520;
+        if (p >= 1) return;
+        const x = wide * ((i % Math.max(1, rivals.length)) + 0.5);
+        for (let j = 0; j < 4; j++) circle(g, x + (250 + ((i * 53) % 80) - x) * p + (j - 1.5) * 9, 150 + (top + 20 - 150) * p - Math.sin(p * Math.PI) * 60 + (j % 2) * 9, 12, '#dbe8f6');
+      });
+      if (!last.ok && t - last.at < 400) text(g, 'Other way!', W / 2, 288, 30, '#ffd84f', { outline: INK });
+      if (done() === n) text(g, 'All clear!', W / 2, 440, 34, '#24945f');
+      else if (env.twist) arrow(g, 270, top + 74, ways[done()], '#e4504a', 0.8);
+      else if (!done()) finger(g, 270, top + 96 - ((t % 800) / 800) * 74, true);
+      powerBar(g, teams);
+    },
+  };
+}
+
+// ---------- Kuura's Night Flight ----------
+/** Our own reindeer: Kuura has frosty pale fur, a blue scarf and a little bell. Faces right. */
+function kuura(g, x, y, t, scarf = true, bell = true) {
+  const fur = '#dccfbd';
+  for (const [a, k] of [[-15, 0], [-8, 2], [11, 1], [17, 3]]) line(g, [[x + a, y + 5], [x + a + Math.sin(t / 70 + k * 1.6) * 9, y + 22]], '#a08d76', 4);
+  circle(g, x - 22, y - 4, 5, '#fff'); // tail
+  g.beginPath();
+  g.ellipse(x, y, 23, 11, 0, 0, Math.PI * 2);
+  g.fillStyle = fur;
+  g.fill();
+  line(g, [[x + 16, y - 4], [x + 25, y - 19]], fur, 9);
+  g.beginPath();
+  g.ellipse(x + 31, y - 23, 10, 7, 0.25, 0, Math.PI * 2);
+  g.fill();
+  circle(g, x + 40, y - 20, 3.2, INK);
+  circle(g, x + 31, y - 26, 1.8, INK);
+  for (const k of [0, 6]) line(g, [[x + 26 + k, y - 29], [x + 22 + k, y - 42], [x + 15 + k, y - 46]], '#8a6a48', 2.5);
+  line(g, [[x + 23, y - 37], [x + 30, y - 44]], '#8a6a48', 2.5);
+  if (scarf) kuuraScarf(g, x, y, t);
+  if (bell) circle(g, x + 21, y - 5, 3, '#f0b434');
+}
+function kuuraScarf(g, x, y, t) {
+  line(g, [[x + 17, y - 10], [x + 7 - Math.sin(t / 90) * 3, y - 17 + Math.sin(t / 60) * 2]], '#4a93e0', 4); // in the wind
+  line(g, [[x + 16, y - 9], [x + 26, y - 13]], '#4a93e0', 6);
+}
+/** The parts that a hit knocks off, in order: `hit` is the hit that takes it, `at` its middle (for spinning away). */
+const SLEIGH_PARTS = [
+  { hit: 1, at: [-52, 3], draw: (g, color) => poly(g, [[-62, -10], [-44, -8], [-40, 16], [-54, 16]], color) },
+  { hit: 1, at: [-33, -7], draw: (g) => line(g, [[-62, -10], [-4, -4]], '#ffd84f', 3) },
+  { hit: 2, at: [-46, 21], draw: (g) => { line(g, [[-44, 16], [-44, 24]], '#f0b434', 3); line(g, [[-60, 24], [-29, 24]], '#f0b434', 4); } },
+  { hit: 3, at: [-32, -41], draw: (g) => big(g, -30, -20, 0.5, () => santaHat(g)) },
+  { hit: 4, at: [-8, 20], draw: (g) => { line(g, [[-14, 16], [-14, 24]], '#f0b434', 3); line(g, [[-29, 24], [2, 24], [12, 14]], '#f0b434', 4); } },
+  { hit: 5, at: [54, -12], draw: (g, color, t) => kuuraScarf(g, 34, 0, t) },
+  { hit: 6, at: [-10, 5], draw: (g, color) => poly(g, [[-22, -6], [-4, -4], [4, 16], [-19, 16]], color) },
+  { hit: 7, at: [15, -4], draw: (g) => { line(g, [[-2, -2], [32, -6]], '#ffd84f', 2.5); circle(g, 55, -5, 3, '#f0b434'); } },
+];
+/** Santa in his sleigh, pulled by Kuura, missing whatever `hits` hits have knocked off.
+ * (0, 0) is the middle of the part a missile can hit. */
+function nightSleigh(g, t, color, hits) {
+  const kept = (part) => part.hit > hits;
+  const reins = kept(SLEIGH_PARTS[7]);
+  if (reins) line(g, [[-2, -2], [32, -6]], '#ffd84f', 2.5);
+  else line(g, [[-2, -2], [8, 6 + Math.sin(t / 120) * 3]], '#ffd84f', 2.5); // snapped
+  kuura(g, 34, 0, t, kept(SLEIGH_PARTS[5]), reins);
+  santa(g, -30, -20, 0.5, kept(SLEIGH_PARTS[3]));
+  poly(g, [[-44, -8], [-22, -6], [-19, 16], [-40, 16]], color);
+  for (const part of SLEIGH_PARTS) if (part !== SLEIGH_PARTS[5] && part !== SLEIGH_PARTS[3] && part !== SLEIGH_PARTS[7] && kept(part)) part.draw(g, color, t);
+  for (let k = 0; k < hits; k++) circle(g, -40 + ((k * 23) % 34), -1 + ((k * 7) % 12), 4 + (k % 3), 'rgba(27,33,69,.45)'); // soot
+}
+/** A missile with its tip at (x, y), pointing along `angle`. The yellow eye blinks while it follows the sleigh. */
+function missile(g, x, y, angle, t, eye) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  poly(g, [[-30, -4], [-42 - Math.sin(t / 25) * 6, 0], [-30, 4]], '#ffae2e');
+  poly(g, [[-24, -5], [-34, -12], [-34, -4]], '#4b5575');
+  poly(g, [[-24, 5], [-34, 12], [-34, 4]], '#4b5575');
+  box(g, -32, -5, 24, 10, 4, '#f4f1ea');
+  for (const k of [-24, -16]) box(g, k, -5, 4, 10, 0, '#d8433d');
+  poly(g, [[-9, -5], [0, 0], [-9, 5]], '#d8433d');
+  if (eye) circle(g, -12, 0, 2.6, '#ffd84f');
+  g.restore();
+}
+function launcher(g, x, aim, light) {
+  g.save();
+  g.translate(x, 456);
+  g.rotate(aim);
+  box(g, -4, -6, 30, 12, 5, '#4b5575');
+  g.restore();
+  box(g, x - 20, 452, 40, 16, 7, '#3a4466');
+  box(g, x - 22, 449, 44, 7, 4, '#fff');
+  circle(g, x, 461, 3.5, light ? '#ff5a4e' : '#5a2430');
+}
+/** Missiles rise from the ground, aimed at where the sleigh is when they fire, and burst as harmless fireworks
+ * just after they fly past. So a sleigh that stays still is hit by every one, and moving after a launch dodges it.
+ * In the harder version they follow the sleigh for part of the way, so it is best to keep moving. */
+function flight(env, r) {
+  const n = 7;
+  const BASE = 452; // where the missiles start
+  const v = 0.3 * env.speed; // units per ms
+  const turn = 0.0035 * env.speed; // radians per ms, while following the sleigh
+  const follow = env.twist ? 0.4 : 0; // the part of its way a missile follows the sleigh
+  const warn = 700 / env.speed; // the launcher blinks this long before it fires
+  const first = 1100;
+  // The longest flight (corner to corner, 500 units) is over in 1670 ms at normal speed, so this leaves time to finish.
+  const last = env.duration - 2400 / env.speed;
+  const [RX, RY] = [57, 28]; // the part of the sleigh a missile tip can hit
+  const [X0, X1, Y0, Y1] = [70, W - 80, 96, 280]; // where the sleigh can fly
+  let prev = W / 2;
+  const missiles = Array.from({ length: n }, (_, i) => {
+    let x;
+    do x = 30 + r() * (W - 60); while (Math.abs(x - prev) < 70); // never twice from the same place
+    prev = x;
+    return { at: first + ((last - first) * i) / (n - 1), x0: x, state: 'wait', trail: [] };
+  });
+  let sx = W / 2 - 10;
+  let sy = 190;
+  let tx = sx; // where the finger wants the sleigh
+  let ty = sy;
+  let grab = null; // the steering finger, and where it and the sleigh were when it touched
+  const keys = new Set();
+  let touched = false;
+  let dodged = 0;
+  let hitAt = -9999;
+  let hits = 0;
+  const debris = []; // parts and splinters flying off the sleigh
+  let at = 0;
+  const quality = () => (touched ? dodged / n : 0);
+  function launch(m) {
+    const d = Math.hypot(sx - m.x0, sy - BASE);
+    Object.assign(m, { state: 'fly', x: m.x0, y: BASE, dir: Math.atan2(sy - BASE, sx - m.x0), flown: 0, fuse: d + 25, follow: d * follow });
+    m.aim = m.dir;
+    env.sfx('swish');
+  }
+  /** The parts this hit knocks off fly away from the missile, with a few splinters. */
+  function breakOff(m, now) {
+    const away = (x, y, push) => {
+      const d = Math.hypot(x - m.x, y - m.y) || 1;
+      return { vx: ((x - m.x) / d) * push + (r() - 0.5) * 0.08, vy: ((y - m.y) / d) * push - 0.12 - r() * 0.08 };
+    };
+    for (const part of SLEIGH_PARTS.filter((p) => p.hit === hits)) {
+      debris.push({ part, x: sx + part.at[0], y: sy + part.at[1], ...away(sx + part.at[0], sy + part.at[1], 0.2), spin: (r() - 0.5) * 0.024, born: now });
+    }
+    for (let k = 0; k < 3 + hits; k++) {
+      const a = r() * Math.PI * 2;
+      debris.push({ x: m.x, y: m.y, vx: Math.cos(a) * 0.18, vy: Math.sin(a) * 0.18 - 0.1, spin: (r() - 0.5) * 0.04, born: now, size: 6 + r() * 8 });
+    }
+  }
+  function fly(m, now) {
+    if (m.flown < m.follow) {
+      const want = Math.atan2(sy - m.y, sx - m.x) - m.dir;
+      m.dir += clamp(Math.atan2(Math.sin(want), Math.cos(want)), -turn * 5, turn * 5);
+    }
+    m.x += Math.cos(m.dir) * v * 5;
+    m.y += Math.sin(m.dir) * v * 5;
+    m.flown += v * 5;
+    if (now - (m.trail.at(-1)?.at ?? -99) >= 30) {
+      m.trail.push({ x: m.x, y: m.y, at: now });
+      if (m.trail.length > 16) m.trail.shift();
+    }
+    if (((m.x - sx) / RX) ** 2 + ((m.y - sy) / RY) ** 2 <= 1) {
+      Object.assign(m, { state: 'hit', end: now });
+      hitAt = now;
+      hits++;
+      breakOff(m, now);
+      env.oops();
+    } else if (m.flown >= m.fuse) {
+      Object.assign(m, { state: 'pop', end: now });
+      dodged++;
+      env.good();
+    }
+  }
+  const KEYS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+  return {
+    quality,
+    // The finger can be anywhere: the sleigh moves as much as the finger does, so it is never hidden under it.
+    down: (px, py, id) => { touched = true; grab = { id, px, py, tx, ty }; },
+    move(px, py, id) {
+      if (grab?.id !== id) return;
+      tx = clamp(grab.tx + (px - grab.px) * 1.2, X0, X1);
+      ty = clamp(grab.ty + (py - grab.py) * 1.2, Y0, Y1);
+    },
+    up: (id) => { if (grab?.id === id) grab = null; },
+    key: (d) => { if (KEYS[d]) { touched = true; keys.add(d); } },
+    keyUp: (d) => { keys.delete(d); },
+    update(t) {
+      for (; at + 5 <= t; at += 5) {
+        for (const d of keys) {
+          tx = clamp(tx + KEYS[d][0] * 2.4, X0, X1);
+          ty = clamp(ty + KEYS[d][1] * 2.4, Y0, Y1);
+        }
+        // The sleigh glides after the finger, up to its top speed.
+        const d = Math.hypot(tx - sx, ty - sy);
+        if (d > 0.01) {
+          const step = Math.min(4, d * 0.07);
+          sx += ((tx - sx) / d) * step;
+          sy += ((ty - sy) / d) * step;
+        }
+        for (const m of missiles) {
+          if (m.state === 'wait' && at >= m.at) launch(m);
+          if (m.state === 'fly') fly(m, at);
+        }
+      }
+      env.progress(quality());
+      if (t > Math.max(...missiles.map((m) => m.end ?? Infinity)) + 350) env.finish(); // after the last burst
+    },
+    draw(g, t) {
+      const roll = (gap, count, speed, i) => ((((i * gap - t * speed) % (gap * count)) + gap * count) % (gap * count)) - gap;
+      night(g, t, H);
+      circle(g, 296, 66, 28, CREAM);
+      circle(g, 286, 58, 6, 'rgba(27,33,69,.12)');
+      circle(g, 304, 76, 4, 'rgba(27,33,69,.12)');
+      for (let i = 0; i < 6; i++) { // the land rolls by: the sleigh flies to the right
+        const x = roll(110, 6, 0.03, i);
+        poly(g, [[x - 95, 470], [x, 372 + (i % 3) * 22], [x + 95, 470]], '#2c3c78');
+      }
+      for (let i = 0; i < 8; i++) {
+        const x = roll(60, 8, 0.09, i);
+        poly(g, [[x, 428 - (i % 3) * 10], [x + 17, 464], [x - 17, 464]], '#1f5a3d');
+      }
+      g.fillStyle = '#e8effc';
+      g.fillRect(0, 462, W, H - 462);
+      for (const m of missiles) {
+        if (t < m.at - warn || t > m.at + 600) continue;
+        const waiting = m.state === 'wait';
+        const light = waiting && Math.floor(t / 110) % 2 === 0;
+        launcher(g, m.x0, waiting ? Math.atan2(sy - BASE, sx - m.x0) : m.aim, light);
+        if (light) {
+          poly(g, [[m.x0, 400], [m.x0 + 18, 431], [m.x0 - 18, 431]], '#ffd84f');
+          text(g, '!', m.x0, 420, 22, INK);
+        }
+      }
+      for (const m of missiles) {
+        if (m.state === 'wait') continue;
+        for (const p of m.trail) {
+          const age = t - p.at;
+          if (age >= 0 && age < 500) circle(g, p.x, p.y, 3 + age / 70, `rgba(225,230,245,${(0.55 * (1 - age / 500)).toFixed(2)})`);
+        }
+        if (m.state === 'fly') missile(g, m.x, m.y, m.dir, t, m.flown < m.follow && Math.floor(t / 90) % 2 === 0);
+        const age = t - m.end;
+        if (m.state === 'pop' && age < 700) { // a harmless firework
+          for (let k = 0; k < 12; k++) {
+            const a = (k * Math.PI) / 6;
+            circle(g, m.x + Math.cos(a) * age * 0.09, m.y + Math.sin(a) * age * 0.09 + age * age * 0.00004, 4 * (1 - age / 700), COLORS[k % 6]);
+          }
+        }
+        if (m.state === 'hit' && age < 450) {
+          star(g, m.x, m.y, 18 + age * 0.06, '#ff8a3d');
+          star(g, m.x, m.y, 10 + age * 0.03, '#ffe27a');
+        }
+      }
+      for (let k = 0; k < Math.min(hits, 5); k++) { // a battered sleigh trails smoke
+        const p = ((t / 900 + k / 5) % 1);
+        circle(g, sx - 50 - p * 90, sy - 4 - p * 26 + Math.sin(t / 200 + k) * 4, 5 + p * 12, `rgba(90,96,120,${(0.5 * (1 - p)).toFixed(2)})`);
+      }
+      const age = t - hitAt;
+      const shake = age < 500 ? Math.sin(t / 22) * 6 * (1 - age / 500) : 0;
+      g.save();
+      g.translate(sx + shake, sy + Math.sin(t / 190) * 3);
+      g.rotate(clamp((ty - sy) * 0.004, -0.2, 0.2) + shake * 0.02);
+      nightSleigh(g, t, env.color, hits);
+      g.restore();
+      for (const d of debris) { // flies off, spinning, and falls
+        const a = t - d.born;
+        if (a < 0 || a > 1800) continue;
+        g.save();
+        g.translate(d.x + d.vx * a, d.y + d.vy * a + 0.0005 * a * a);
+        g.rotate(d.spin * a);
+        if (d.part) {
+          g.translate(-d.part.at[0], -d.part.at[1]);
+          d.part.draw(g, env.color, t);
+        } else box(g, -d.size / 2, -2, d.size, 4, 1, d.size > 10 ? env.color : '#a86f45');
+        g.restore();
+      }
+      const word = ['KABOOM!', 'CRASH!', 'BOOM!', 'CRUNCH!', 'BANG!', 'YIKES!', 'KAPUT!'][hits - 1];
+      if (age < 650) fitText(g, word, clamp(sx, 90, W - 90), Math.max(66, sy - 70) - age * 0.03, 36, '#ffd84f', { outline: INK });
+      if (!touched && t < first + 1500) {
+        text(g, 'Drag to fly', W / 2, 310, 30, '#ffd84f', { outline: INK });
+        finger(g, W / 2 + Math.sin(t / 260) * 50, 368 + Math.cos(t / 260) * 18, true);
+      }
+      missiles.forEach((m, i) => {
+        const x = W / 2 - 90 + i * 30;
+        circle(g, x, 26, 11, 'rgba(27,33,69,.4)');
+        if (m.end !== undefined) mark(g, m.state === 'pop', x, 26, 11);
+      });
+    },
+  };
+}
+
 // ---------- Family Photo: one tap, one picture. The relatives cannot all look good for long ----------
 /** Faces that ruin a photo, drawn in the face window of the elf (about 44 x 36 around 0, -6). */
 const FACES = {
@@ -3284,9 +3757,19 @@ function curling(env, r) {
   let shown = [];
   const flakes = Array.from({ length: 22 }, () => [r() * W, 70 + r() * 370, 8 + r() * 20]);
   const quality = () => clamp(pos);
+  /** Moves the ham on until time `t`. The sum does not depend on how often it runs, so a slow phone gets the same result. */
+  const slide = (t) => {
+    for (const [end, pace] of [[Math.min(t, STOP), GLIDE], [t, 420]]) { // it settles before the time is up
+      const step = glide * (1 - Math.exp(-Math.max(0, end - at) / pace));
+      at = Math.max(at, end);
+      glide -= step;
+      pos += step;
+    }
+  };
   const rub = (d) => {
     const t = env.time();
     if (t >= STOP) return;
+    slide(t);
     glide = Math.min(1 - pos, glide + Math.min(90, d) / FULL);
     if (t - rubbed > 220) env.sfx('swish');
     rubbed = t;
@@ -3306,10 +3789,7 @@ function curling(env, r) {
     up: () => { from = null; },
     key(d) { if (d !== side) { side = d; rub(90); } },
     update(t) {
-      const step = glide * (1 - Math.exp(-Math.max(0, t - at) / (t > STOP ? 420 : GLIDE))); // it settles before the time is up
-      at = t;
-      glide -= step;
-      pos += step;
+      slide(t);
       env.progress(quality());
     },
     draw(g, t) {
@@ -3356,7 +3836,7 @@ function curling(env, r) {
   };
 }
 
-const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine, saw, delivery, photo, nose, mug, tug, curling };
+const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine, saw, delivery, photo, nose, mug, tug, curling, fight, shovel, flight };
 /** The minigame's own scoring, without the points for trying. */
 export const rawGame = (id, env) => MAKERS[id](env, seeded(env.seed));
 /** Lifts only the lowest results: 0 becomes 0.2, a half stays about the same and 1 stays 1. */

@@ -9,6 +9,7 @@ export const bad = (message) => new HttpError(400, message);
 
 export const MAX_PLAYERS = 10; // public/art.js needs a colour for each, and giveAwards enough titles
 export const ROUNDS = 10;
+export const TEAM_ROUNDS = 3; // team challenges in a team game. More would leave too few rounds for the best and lowest rules.
 export const TEAM_SIZES = [2, 3]; // what the host can choose, besides no teams
 export const TEAM_NAMES = ['Red team', 'Green team', 'Blue team', 'Gold team', 'Purple team']; // in the order of COLORS in public/art.js
 export const MIN_TEAM_PLAYERS = 4; // two teams of two
@@ -52,6 +53,9 @@ export const GAMES = {
   mug: { ms: 10500, minMs: 2500, pace: [0.6, 1] },
   tug: { ms: 9500, minMs: 3000, teams: true },
   curling: { ms: 9500, minMs: 3000, teams: true, aim: 0.65 }, // aim: where the target is. Keep CURLING_AIM in public/games.js the same.
+  fight: { ms: 9500, minMs: 3500, teams: true },
+  shovel: { ms: 9000, minMs: 3500, teams: true },
+  flight: { ms: 9000, minMs: 3500 }, // over when the last missile has hit or burst
 };
 
 const cleanText = (input) => [...input.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 14).join('').trim();
@@ -111,13 +115,13 @@ export const playable = (games, teams) => games.filter((g) => teams || !GAMES[g]
 
 /** 10 challenges out of the chosen ones, all different if at least 10 are chosen. The trickier version (twist) is used in the second half.
  * One surprise bonus round in the middle (4-7) gives double points, and the last round gives triple.
- * With teams, the team challenges always come up, and two other rounds count only the team's best score and two only its lowest. */
+ * With teams, three team challenges come up (if chosen), and two other rounds count only the team's best score and two only its lowest. */
 export function buildRounds(rand = Math.random, games = Object.keys(GAMES), teams = false) {
   const bonus = 3 + Math.floor(rand() * 4);
   const pool = playable(games, teams);
-  const live = pool.filter((g) => GAMES[g].teams);
+  const live = shuffle(pool.filter((g) => GAMES[g].teams), rand);
   const others = shuffle(pool.filter((g) => !GAMES[g].teams), rand);
-  const rounds = pickGames([...live, ...others].slice(0, ROUNDS), rand).map((game, i) => ({
+  const rounds = pickGames([...live.slice(0, TEAM_ROUNDS), ...others, ...live.slice(TEAM_ROUNDS)].slice(0, ROUNDS), rand).map((game, i) => ({
     game,
     twist: i >= ROUNDS / 2,
     bonus: i === bonus,
@@ -219,9 +223,10 @@ export const BOT_SKILLS = [0.45, 0.65, 0.85]; // rough average quality of a weak
 export function botResult(round, skill, rand = Math.random) {
   const flop = rand() < 0.25 * (1 - skill);
   const raw = flop ? rand() * 0.25 : skill + (rand() - 0.5) * 0.5;
-  const { pace, minMs, teams, aim } = GAMES[round.game];
-  // Full marks in a team challenge are 14 taps a second, more than people manage. Elsewhere trying gives something, as for people.
-  const quality = aim ? Math.min(1, Math.max(0.05, aim + (rand() - 0.5) * (1.3 - skill))) : teams ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : raw > 0.95 ? 1 : Math.max(0.2, raw);
+  const { pace, minMs, aim } = GAMES[round.game];
+  // Full marks in Tug of War are 14 taps a second, more than people manage. Elsewhere trying gives something, as for people.
+  const quality = aim ? Math.min(1, Math.max(0.05, aim + (rand() - 0.5) * (1.3 - skill)))
+    : round.game === 'tug' ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : raw > 0.95 ? 1 : Math.max(0.2, raw);
   const share = pace ? pace[1] - (pace[1] - pace[0]) * (skill * 0.6 + rand() * 0.35) : 0.9 + rand() * 0.1;
   const timeMs = Math.min(round.duration, Math.max(minMs, Math.round(round.duration * share)));
   return { quality, timeMs, oops: Math.floor(rand() * (1 - quality) * 6) };

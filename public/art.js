@@ -345,7 +345,7 @@ export function mark(g, ok, x, y, s) {
 }
 
 /** Our own Santa: a round fellow who is mostly beard, with a patched coat. */
-export function santa(g, x, y, s) {
+export function santa(g, x, y, s, hat = true) {
   g.save();
   g.translate(x, y);
   g.scale(s, s);
@@ -362,10 +362,13 @@ export function santa(g, x, y, s) {
   circle(g, 0, -15, 5.5, '#ee8f7a');
   circle(g, -8, -24, 2.6, INK);
   circle(g, 8, -24, 2.6, INK);
+  if (hat) santaHat(g);
+  g.restore();
+}
+export function santaHat(g) {
   poly(g, [[-22, -30], [22, -30], [10, -56], [-30, -50]], '#c9403b');
   line(g, [[-21, -31], [21, -31]], '#fff', 9);
   circle(g, -31, -49, 7, '#fff');
-  g.restore();
 }
 
 export function star(g, x, y, r, fill) {

@@ -1,16 +1,22 @@
 # Changelog
 
 ## Unreleased
-- **4 new challenges** (32 in total):
+- **4 new challenges** (35 in total):
   - **Family Photo**: tap once, when everybody looks good. Then you see the photo you took. In the harder version a cat walks past.
   - **Santa's Runny Nose**: sniff the drip up at the last moment. The later, the more points, but too late lands in the porridge. In the harder version there are two Santas.
   - **Glögi Slide**: swipe four mugs along the bar to the thirsty elf, not too softly and not too hard. In the harder version the elf moves.
-  - **Christmas Curling**, only with teams: every team rubs the ice to slide its own ham onto the target. The closest team wins, and too far is as bad as too short. The ham glides on after every rub, and further in the harder version. Like Tug of War, it comes up once in every team game unless the host unticks it.
-- **Hardly anyone gets 0 points any more:** everyone who tries gets at least about 12 points in every challenge, except Tug of War, which has its own team points. Doing nothing still gives 0.
+  - **Christmas Curling**, only with teams: every team rubs the ice to slide its own ham onto the target. The closest team wins, and too far is as bad as too short. The ham glides on after every rub, and further in the harder version. A team game now has three of the four live team challenges, picked at random.
+- **Lobby buttons stay put:** Add bot, Remove bot and Start are always at the bottom of the screen, and the other settings are above the players. The page no longer jumps to the top when someone joins, leaves or changes team.
+- **Christmas Traffic is harder:** the traffic comes about 20% faster, and in the harder version about twice as fast as before, so you have to react to one row at a time.
+- **Tug of War**, the first challenge where teams play against each other live: every team pulls its own rope, tied to one present, and tapping moves it on everyone's phone. The strongest team gets 100 points and the others up to 70. A team's strength is its average, so a team of 3 has no advantage. In the harder version you may only pull on green. It never comes up without teams.
+- **Snowball Fight** and **Not My Snow**, two more challenges where teams play against each other live (30 in total). In the fight, hit the other teams when they peek out, and spare your friends in the harder version. In Not My Snow, swipe to shovel your snow into the neighbours' yards. They score like Tug of War.
+- **Fairer on slow phones and connections:** when teams play live, only what each player did counts, never whose message arrived first. The game waits up to 3.5 seconds for a late result, and if it never comes, the last progress counts. The winner shows once everyone's result is in.
+- **Lost results are sent again sooner** (after 1.5 seconds instead of 2.5).
+- **Hardly anyone gets 0 points any more:** everyone who tries gets at least about 12 points in every challenge, except when teams play against each other live, which has its own team points. Doing nothing still gives 0.
 - **Speed matters more:** in challenges you can finish early, being quick now gives up to 40 of the 100 points (was 20), and time spent only watching no longer counts. The fastest tenths of a second count the most: in Present Shuffle and Tree Memory, 0.1 seconds more on every tap costs about 5-9 points.
 - **Ham Guard:** the sooner you bonk a mouse, the more points. Hitting a kitten costs less.
 - **Steady Pour:** going a bit over the line gives more points than before, and no cup you pour gives 0.
-- **Tug of War**, the first challenge where teams play against each other live (28 in total): every team pulls its own rope, tied to one present, and tapping moves it on everyone's phone. The strongest team gets 100 points and the others up to 70. A team's strength is its average, so a team of 3 has no advantage. In the harder version you may only pull on green. It comes up once in every team game, unless the host unticks it, and never without teams.
+- **Kuura's Night Flight**, a new challenge (31 in total): Santa flies his sleigh, pulled by our own reindeer Kuura. Drag anywhere to steer away from the missiles: each is aimed at where you are when it fires, and the ones you dodge burst as fireworks. In the harder version they follow you for part of the way. Every hit knocks parts off the sleigh, so after a few hits Santa flies a smoking wreck.
 - **Team mode:** the host picks "Teams of 2" or "Teams of 3" in the lobby (at least 4 players, bots count). Everyone gets a team automatically and can tap "Join" to change, and the host can shuffle. A team dresses in its own colour and gets the average of its players' points, so a team of 3 has no advantage over a team of 2. In two rounds only the team's best score counts, and in two others only the lowest. The podium shows the teams, and the personal awards stay.
 - **Team names:** tap "Rename" in the lobby to name your team, up to 14 letters. The host can rename any team. An empty name brings back the original, and names stay while the room is open.
 - **Shuffle teams** mixes the players so that as few as possible get the same teammates again.

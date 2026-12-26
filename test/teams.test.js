@@ -133,17 +133,17 @@ test('the podium shows team names', () => {
 });
 
 const TUG = { game: 'tug', times: 1, duration: 9000 };
-test('tug: only in team games, always there when chosen, and never with a best or lowest rule', () => {
+test('tug: only in team games, always there when it is the only one chosen, and never with a best or lowest rule', () => {
   for (let i = 0; i < 300; i++) {
     assert.ok(buildRounds().every((r) => r.game !== 'tug'));
     const rounds = buildRounds(Math.random, undefined, true);
     assert.equal(new Set(rounds.map((r) => r.game)).size, 10);
-    assert.equal(rounds.filter((r) => r.game === 'tug').length, 1);
-    assert.ok(!rounds.find((r) => r.game === 'tug').rule);
+    assert.ok(rounds.every((r) => r.game !== 'tug' || !r.rule));
   }
   for (const games of [['tug'], ['tug', 'drop'], ['tug', 'drop', 'roof']]) {
     const rounds = buildRounds(Math.random, games, true);
     assert.equal(rounds.length, 10);
+    assert.ok(rounds.some((r) => r.game === 'tug'));
     assert.ok(rounds.every((r) => r.game !== 'tug' || !r.rule));
   }
 });

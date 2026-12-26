@@ -14,6 +14,7 @@ function setup(id, seed, twist, make = rawGame) {
   const log = { finished: false, oops: 0 };
   const env = {
     seed, twist, speed: 1.45, duration: Math.round(GAMES[id].ms / 1.27), color: '#fff', sfx() {}, good() {}, progress() {},
+    teams: () => [0, 1, 2].map((id) => ({ name: `T${id}`, mine: id === 1, color: `#${id}`, members: [0, 1].map((k) => ({ name: `P${id}${k}`, color: '#fff', character: id * 2 + k, me: id === 1 && !k, pull: Math.min(1, now / 20000) })) })),
     time: () => now, oops: () => { log.oops++; }, finish: () => { log.finished = true; },
   };
   const game = make(id, env);
@@ -448,6 +449,23 @@ test('traffic: steering to the gap in time clears every wave, also on ice', () =
   }
 });
 
+test('traffic: a player who needs 0.45 seconds to react can still clear the fastest icy road', () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    const r = seeded(seed);
+    let free = 1;
+    const lanes = Array.from({ length: 7 }, () => { free = [0, 1, 2].filter((k) => k !== free)[Math.floor(r() * 2)]; r(); r(); r(); return free; });
+    const s = setup('traffic', seed, true);
+    const gap = (s.env.duration - 1950) / 6;
+    const steerAt = (i) => 1500 + i * gap - 900 / s.env.speed + 450; // the traffic comes into view, and 0.45 s later the player steers
+    for (let t = 0; t <= s.env.duration && !s.log.finished; t += 16) {
+      s.tick(t);
+      const seen = lanes.findLastIndex((_, i) => t >= steerAt(i));
+      if (seen >= 0) s.game.down([60, 180, 300][lanes[seen]], 0);
+    }
+    assert.equal(s.game.quality(), 1, `seed ${seed}`);
+  }
+});
+
 test('railway: every track can be repaired with a few taps, and then the train does its lap', () => {
   for (let seed = 1; seed <= 300; seed++) for (const twist of [false, true]) {
     const s = setup('railway', seed, twist);
@@ -781,4 +799,41 @@ test('mug: a tap or a slow drag does not throw, and the keyboard works too', () 
   s.game.keyUp('space');
   s.tick(3300);
   assert.ok(s.game.quality() > 0 || s.log.oops === 1);
+});
+test('flight: a player who watches the missiles dodges every one, and a sleigh that stays still is hit by every one', () => {
+  // Drags the finger by [dx, dy] at each given time, then plays on until `until`.
+  const play = (seed, twist, moves, until) => {
+    const s = setup('flight', seed, twist);
+    let t = 0;
+    for (const [at, dx, dy] of moves) {
+      for (; t < at; t += 20) s.tick(t, false);
+      s.game.down(180, 300);
+      s.game.move(180 + dx, 300 + dy);
+      s.game.up();
+    }
+    for (; t <= until && !s.log.finished; t += 20) s.tick(t, false);
+    return { ...s, t };
+  };
+  const steps = [[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60], [50, 50], [-50, 50], [50, -50], [-50, -50]];
+  for (let seed = 1; seed <= 30; seed++) for (const twist of [false, true]) {
+    const { duration } = setup('flight', seed, twist).env;
+    const last = duration - 2400 / 1.45;
+    const launches = Array.from({ length: 7 }, (_, i) => 1100 + ((last - 1100) * i) / 6);
+    // Every 150 ms, about a human reaction, takes the move that gets hit least by the missiles already flying.
+    // A missile that is not up yet cannot hit for at least 300 ms after it fires.
+    const moves = [];
+    for (let at = 150; at < duration; at += 150) {
+      const until = Math.min(at + 1500, (launches.find((l) => l > at) ?? Infinity) + 300);
+      const oops = steps.map(([dx, dy]) => play(seed, twist, dx || dy ? [...moves, [at, dx, dy]] : moves, until).log.oops);
+      const best = oops.indexOf(Math.min(...oops));
+      if (best) moves.push([at, ...steps[best]]);
+    }
+    const s = play(seed, twist, moves, duration);
+    assert.equal(s.game.quality(), 1, `seed ${seed} ${twist}`);
+    assert.ok(s.log.finished && s.t >= GAMES.flight.minMs && s.t <= duration, `${s.t}`);
+    const still = play(seed, twist, [[150, 0, 0]], duration);
+    assert.equal(still.log.oops, 7, 'every missile hits a sleigh that stays still');
+    assert.equal(still.game.quality(), 0);
+    assert.ok(still.log.finished);
+  }
 });

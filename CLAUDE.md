@@ -12,7 +12,7 @@ It is an original game. Keep names, characters, art, minigames and music our own
 ## Adding or changing a minigame
 1. Add it to `GAMES` in `src/logic.js` and to `INFO` and `MAKERS` in `public/games.js`. `buildRounds` picks 10 at random from the ones the host has chosen (all by default, new ones included), uses the `twist` version in the second half, and adds the bonus (2x) and last-round (3x) multipliers. Add a picture in `GUIDES` only if there is something to avoid or a rule to get; obvious challenges have none. Keep `line` to 3 words, and never compare with the other version there (use `change`).
 2. Use only the seeded random `r()` for layout, so every phone gets the same one.
-   A challenge only for teams has `teams: true` in both `GAMES` and `INFO`. It reads everyone's live progress from `env.teams()`, says who is winning with `won()`, and `livePoints` scores it. See `tug`.
+   A challenge only for teams has `teams: true` in both `GAMES` and `INFO`. It reads everyone's live progress from `env.teams()`, says who is winning with `won()`, and `livePoints` scores it. See `tug`, and `contest` for a shared helper. Never use `env.teams()` in `quality()`: rivals' progress arrives late and unevenly, and nobody may win by having a faster phone or network. Don't call `env.finish()` early.
 3. `quality()` must stay between 0 and 1, and be 0 if the player does nothing.
 
 ## Rules
