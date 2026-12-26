@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Christmas Traffic is harder:** the traffic comes about 20% faster, and in the harder version about twice as fast as before, so you have to react to one row at a time.
 - **Tug of War**, the first challenge where teams play against each other live: every team pulls its own rope, tied to one present, and tapping moves it on everyone's phone. The strongest team gets 100 points and the others up to 70. A team's strength is its average, so a team of 3 has no advantage. In the harder version you may only pull on green. It comes up once in every team game, unless the host unticks it, and never without teams.
 - **Snowball Fight** and **Not My Snow**, two more challenges where teams play against each other live (30 in total). In the fight, hit the other teams when they peek out, and spare your friends in the harder version. In Not My Snow, swipe to shovel your snow into the neighbours' yards. They score like Tug of War. A team game has all three, unless the host unticks them.
 - **Fairer on slow phones and connections:** when teams play live, only what each player did counts, never whose message arrived first. The game waits up to 3.5 seconds for a late result, and if it never comes, the last progress counts. The winner shows once everyone's result is in.
