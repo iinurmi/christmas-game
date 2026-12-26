@@ -2356,7 +2356,7 @@ function pekoni(env, r) {
 function wine(env, r) {
   const REVEAL = 850 / env.speed;
   const FLOOR = 452;
-  const EDGE = 1.03; // a little above the rim still holds
+  const EDGE = 1.05; // a hair over the line still counts as perfect
   const lines = shuffle([0.4, 0.55, 0.7, 0.8], r);
   const cups = shuffle([850, 1350, 2000], r).map((base, i) => {
     const full = base * (0.88 + r() * 0.24); // ms of pouring at normal speed
@@ -2367,11 +2367,9 @@ function wine(env, r) {
   let since = null; // when the pouring started
   const level = (c, t) => c.wine + (c === cups[i] && since !== null ? Math.max(0, t - since) / c.full : 0);
   const score = (c, t) => {
-    const f = level(c, t);
-    if (!f) return 0;
-    if (f > EDGE) return clamp(0.4 - (f - EDGE) * 1.5) * (env.twist ? 0.5 : 1); // spilled
-    if (env.twist) return clamp(1 - (Math.abs(f - c.aim) - 0.05) / 0.22);
-    return clamp(1 - (0.94 - f) / 0.55);
+    const p = level(c, t) / c.aim; // 1 is right on the line
+    if (p > EDGE) return clamp(0.15 - (p - EDGE) * 0.4); // going over gives the fewest points
+    return clamp((p - 0.25) / 0.7); // the closer to the line, the more points
   };
   const total = (t) => clamp(cups.reduce((sum, c) => sum + score(c, t), 0) / 3);
   const start = () => { if (since === null && !cups[i].done) { since = env.time(); env.sfx('swish'); } };
@@ -2448,7 +2446,7 @@ function wine(env, r) {
         ornament(g, 'star', x, top + c.h * 0.52, c.w * 0.2);
       }
       if (f > EDGE) for (const d of [-1, 1]) line(g, [[x + d * (c.w / 2 - 6), top], [x + d * (c.w / 2 + 4), top + 6], [x + d * (c.w / 2 + 4), FLOOR + 6]], '#a3264a', 8);
-      if (preview || (c.done && env.twist)) { // stop here; hidden while pouring
+      if (!pouring || !env.twist) { // stop here; the harder version hides it while pouring
         const y = top + c.h * (1 - c.aim);
         line(g, [[x - c.w / 2 - 8, y], [x + c.w / 2 + 8, y]], INK, 8);
         line(g, [[x - c.w / 2 - 8, y], [x + c.w / 2 + 8, y]], '#fff', 4);
