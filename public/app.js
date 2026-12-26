@@ -296,22 +296,59 @@ function openPicker() {
   update();
 }
 
+// ---------- teams ----------
+const TEAM_NAMES = ['Red team', 'Green team', 'Blue team', 'Gold team', 'Purple team']; // in the order of COLORS
+const RULES = { best: 'Best score counts', lowest: 'Lowest score counts' };
+const MIN_TEAM_PLAYERS = 4; // must match src/logic.js
+const membersOf = (team) => state.players.filter((p) => p.team === team.id);
+const rankedTeams = () => [...state.teams].sort((a, b) => b.score - a.score || b.wins - a.wins);
+const act = (action, body) => send(action, body).catch((e) => notice(e.message));
+
+const teamSizes = () => h('div', { class: 'row even sizes', role: 'group', 'aria-label': 'Teams' },
+  [[0, 'No teams'], [2, 'Teams of 2'], [3, 'Teams of 3']].map(([size, words]) => h('button', {
+    type: 'button', 'aria-pressed': String(state.teamSize === size), onclick: () => act('teams', { size }),
+  }, words)));
+
+function teamList() {
+  const mine = state.players.find((p) => p.id === state.you).team;
+  return h('ul', { class: 'teams' }, state.teams.map((team) => h('li', {},
+    h('div', { class: 'teamhead' }, teamName(team), team.id === mine ? h('small', {}, 'Your team')
+      : h('button', { type: 'button', class: 'quiet', 'aria-label': `Join ${TEAM_NAMES[team.id]}`, onclick: () => act('team', { team: team.id }) }, 'Join')),
+    h('div', { class: 'members' }, membersOf(team).map((p, i) => h('div', { class: p.connected ? '' : 'away' },
+      elfCanvas(56, { ...looks(p), shift: i * 90 }), p.name, h('small', {}, label(p))))))));
+}
+function teamName(team) {
+  const el = h('strong', {}, TEAM_NAMES[team.id]);
+  el.style.color = `color-mix(in srgb, ${COLORS[team.id]} 70%, white)`;
+  return el;
+}
+const teamRow = (team, extra, points) => h('li', { class: membersOf(team).some((p) => p.id === state.you) ? 'me' : '' },
+  h('span', { class: 'group' }, membersOf(team).map((p) => elfCanvas(38, { ...looks(p), mood: extra.mood }))),
+  h('span', { class: 'plus' }, extra.plus || ''), extra.secret ? null : h('span', { class: 'total' }, String(team.score)),
+  h('span', { class: 'name' }, teamName(team), h('small', {}, membersOf(team).map((p) => (points ? `${p.name} ${p.points}` : p.name)).join(', '))));
+
 /** More than 6 players: smaller elves and rows, so everyone fits on a phone screen. */
 const crowded = () => state.players.length > 6;
 
 function lobby() {
   const n = state.players.length;
+  const few = state.teamSize > 0 && n < MIN_TEAM_PLAYERS;
+  const sizes = state.teams.map((team) => membersOf(team).length);
+  const uneven = !few && Math.max(...sizes) - Math.min(...sizes) > 1;
   show('',
     h('p', { class: 'lead' }, 'Room code'),
     h('div', { class: 'code' }, state.code),
-    h('ul', { class: crowded() ? 'elves crowd' : 'elves' }, state.players.map((p, i) => h('li', { class: p.connected ? '' : 'away' },
+    state.teamSize ? teamList() : h('ul', { class: crowded() ? 'elves crowd' : 'elves' }, state.players.map((p, i) => h('li', { class: p.connected ? '' : 'away' },
       elfCanvas(crowded() ? 60 : 92, { ...looks(p), shift: i * 90 }), p.name,
       h('small', { class: 'character' }, CHARACTERS[p.character]), h('small', {}, label(p))))),
+    few ? h('p', { class: 'lead' }, `Teams need at least ${MIN_TEAM_PLAYERS} players`) : uneven ? h('p', { class: 'lead' }, 'Uneven teams are evened out at the start') : null,
     h('div', { class: 'stack' },
+      isHost() ? teamSizes() : null,
+      isHost() && state.teamSize ? h('button', { type: 'button', onclick: () => act('shuffle') }, 'Shuffle teams') : null,
       h('button', { type: 'button', onclick: share }, 'Invite friends'),
       isHost() ? botButtons() : null,
       isHost() ? pickerButton() : h('p', { class: 'lead' }, `Challenges: ${gamesText()}`),
-      isHost() ? h('button', { type: 'button', class: 'main', onclick: startGame }, n === 1 ? 'Play solo' : `Start with ${n} players`)
+      isHost() ? h('button', { type: 'button', class: 'main', disabled: few, onclick: startGame }, n === 1 ? 'Play solo' : `Start with ${n} players`)
         : h('p', { class: 'lead' }, `Waiting for ${hostName()} to start`),
       leaveButton()));
 }
@@ -327,18 +364,26 @@ function scores() {
   const secret = r.index === r.total - 1 && ranked().length > 1;
   const list = secret ? ranked().sort((a, b) => b.points - a.points || a.name.localeCompare(b.name)) : ranked();
   const best = Math.max(...state.players.map((p) => p.points || 0));
+  const mood = (points, top) => (points >= 50 || (points && points === top) ? 'happy' : 'sad');
+  const teams = secret ? rankedTeams().sort((a, b) => b.points - a.points || a.id - b.id) : rankedTeams();
+  const bestTeam = Math.max(...teams.map((x) => x.points));
   show(`Round ${r.index + 1} of ${r.total}`,
     h('h2', {}, INFO[r.game].title + (r.times > 1 ? ` (${r.times}× points)` : '')),
-    h('ol', { class: crowded() ? 'scores crowd' : 'scores' }, list.map((p) => scoreRow(p, null, { secret, plus: `+${p.points}`, mood: p.points >= 50 || (p.points && p.points === best) ? 'happy' : 'sad' }))),
+    r.rule ? h('p', { class: 'lead rule' }, RULES[r.rule]) : null,
+    state.teamSize ? h('ol', { class: 'scores byteam' }, teams.map((x) => teamRow(x, { secret, plus: `+${x.points}`, mood: mood(x.points, bestTeam) }, true)))
+      : h('ol', { class: crowded() ? 'scores crowd' : 'scores' }, list.map((p) => scoreRow(p, null, { secret, plus: `+${p.points}`, mood: mood(p.points, best) }))),
     h('p', { class: 'lead' }, r.index === r.total - 2 ? 'Last round next. Triple points!' : r.index < r.total - 1 ? 'Next job coming up' : 'Counting the presents'));
 }
 
 /** Everyone who played this game. Someone who joined after it ended has no award. */
 const finishers = () => ranked().filter((p) => state.awards[p.id]);
 
+/** Who can stand on the podium, best first: teams, or players when there are none. */
+const contenders = () => (state.teamSize ? rankedTeams().map((x) => ({ name: TEAM_NAMES[x.id], members: membersOf(x) })) : finishers());
+
 let podium = null;
 function startPodium() {
-  const players = finishers().slice(0, 3);
+  const players = contenders().slice(0, 3);
   const canvas = h('canvas', { role: 'img', 'aria-label': players.map((p, i) => `${i + 1}. ${p.name}`).join(', ') });
   const stage = h('div', { id: 'stage' }, canvas);
   const self = { gameNo: state.gameNo, players, canvas, stage, start: null, played: 0, cues: podiumCues(players.length) };
@@ -362,7 +407,27 @@ function runPodium(self, now) {
   drawPodium(fitCanvas(self.stage, self.canvas), self.players, t, now);
 }
 
+const finalButtons = () => h('div', { class: 'stack' },
+  isHost() ? h('button', { type: 'button', class: 'main', onclick: startGame }, 'Play again')
+    : h('p', { class: 'lead' }, `Waiting for ${hostName()} to start again`),
+  isHost() ? h('button', { type: 'button', onclick: () => act('lobby') }, 'Change teams or bots') : null,
+  isHost() ? pickerButton() : null,
+  h('button', { type: 'button', onclick: share }, 'Invite friends'),
+  leaveButton());
+
+function teamFinal() {
+  const teams = rankedTeams();
+  show('',
+    h('div', { class: 'winners' }, membersOf(teams[0]).map((p, i) => elfCanvas(100, { ...looks(p), prop: 'stars', shift: i * 130 }))),
+    h('h2', {}, `${TEAM_NAMES[teams[0].id]} wins!`),
+    h('ol', { class: 'scores byteam' }, teams.map((x, i) => teamRow(x, { mood: 'happy', plus: i < 3 && teams.length > 1 ? trophyCanvas(i + 1, 38) : null }))),
+    h('h2', { class: 'next' }, 'Best elves'),
+    h('ol', { class: crowded() ? 'scores crowd' : 'scores' }, finishers().map((p) => scoreRow(p, state.awards[p.id], { mood: 'happy' }))),
+    finalButtons());
+}
+
 function finalScreen() {
+  if (state.teams.length) return teamFinal();
   const list = ranked();
   const winner = list[0];
   const prizes = finishers().length > 1 ? finishers().slice(0, 3) : [];
@@ -379,12 +444,7 @@ function finalScreen() {
       const place = prizes.indexOf(p) + 1;
       return scoreRow(p, state.awards[p.id], { mood: 'happy', plus: place ? trophyCanvas(place, crowded() ? 34 : 46) : null });
     })),
-    h('div', { class: 'stack' },
-      isHost() ? h('button', { type: 'button', class: 'main', onclick: startGame }, 'Play again')
-        : h('p', { class: 'lead' }, `Waiting for ${hostName()} to start again`),
-      isHost() ? pickerButton() : null,
-      h('button', { type: 'button', onclick: share }, 'Invite friends'),
-      leaveButton()));
+    finalButtons());
 }
 
 function render(before) {
@@ -410,7 +470,7 @@ function render(before) {
   else {
     setTempo(1);
     // Reloading the page or joining later goes straight to the scores.
-    if (before && changed && finishers().length > 1) return startPodium();
+    if (before && changed && contenders().length > 1) return startPodium();
     finalScreen();
     if (changed) sfx('finale');
   }
@@ -558,6 +618,7 @@ function drawRound(self, now) {
     g.fillRect(0, 0, W, H);
     const card = cardText(r.game, r.twist, r.seenOther);
     if (r.times > 1) text(g, `${r.times}× points`, W / 2, 40, 24, '#ffd84f');
+    if (r.rule) fitText(g, `TEAM: ${RULES[r.rule]}`, W / 2, 40, 24, W - 30, '#ffd84f');
     const pop = 1 + Math.max(0, (-t % 1000) / 1000 - 0.75) * 0.4; // a little beat on every second
     const picture = drawGuide(g, r.game, r.twist, 326, now);
     const top = picture ? 112 : 142;

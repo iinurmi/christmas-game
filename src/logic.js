@@ -9,6 +9,8 @@ export const bad = (message) => new HttpError(400, message);
 
 export const MAX_PLAYERS = 10; // public/art.js needs a colour for each, and giveAwards enough titles
 export const ROUNDS = 10;
+export const TEAM_SIZES = [2, 3]; // what the host can choose, besides no teams
+export const MIN_TEAM_PLAYERS = 4; // two teams of two
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: they look like 1 and 0
 
 // ms: play time at normal speed. minMs: nobody can finish faster than this, so faster claims are rejected.
@@ -88,10 +90,11 @@ function pickGames(games, rand) {
 }
 
 /** 10 challenges out of the chosen ones, all different if at least 10 are chosen. The trickier version (twist) is used in the second half.
- * One surprise bonus round in the middle (4-7) gives double points, and the last round gives triple. */
-export function buildRounds(rand = Math.random, games = Object.keys(GAMES)) {
+ * One surprise bonus round in the middle (4-7) gives double points, and the last round gives triple.
+ * With teams, two other rounds count only the team's best score and two only its lowest. */
+export function buildRounds(rand = Math.random, games = Object.keys(GAMES), teams = false) {
   const bonus = 3 + Math.floor(rand() * 4);
-  return pickGames(games, rand).map((game, i) => ({
+  const rounds = pickGames(games, rand).map((game, i) => ({
     game,
     twist: i >= ROUNDS / 2,
     bonus: i === bonus,
@@ -100,6 +103,12 @@ export function buildRounds(rand = Math.random, games = Object.keys(GAMES)) {
     speed: Number((1 + i * 0.05).toFixed(2)),
     duration: Math.round(GAMES[game].ms / (1 + i * 0.03)),
   }));
+  if (teams) {
+    const plain = rounds.filter((r, i) => i > 0 && r.times === 1);
+    const special = shuffle(plain, rand);
+    ['best', 'best', 'lowest', 'lowest'].forEach((rule, i) => { special[i].rule = rule; });
+  }
+  return rounds;
 }
 
 /** Checks a reported result. Returns clean values or throws if the claim is impossible. */
@@ -123,6 +132,35 @@ export function scoreResult(round, r) {
   // Squared, because good players are only some tenths of a second apart: those must count the most.
   const points = Math.round(r.quality * (60 + 40 * speed ** 2));
   return points * round.times;
+}
+
+/** Points for a team, from its members' points. The average is fair to teams of different sizes. */
+export function teamPoints(rule, points) {
+  if (!points.length) return 0;
+  if (rule === 'best') return Math.max(...points);
+  if (rule === 'lowest') return Math.min(...points);
+  return Math.round(points.reduce((a, b) => a + b, 0) / points.length);
+}
+
+/** Puts everyone in a team and evens the teams out, moving as few people as possible: bots first, then the newest.
+ * With `botsOnly`, people stay where they chose to be, so a team can be empty.
+ * Changes `team` on the players and returns the teams. */
+export function settleTeams(players, size, { botsOnly = false } = {}) {
+  const wanted = Math.max(2, size === 2 ? Math.floor(players.length / 2) : Math.ceil(players.length / size));
+  const members = (team) => players.filter((p) => p.team === team);
+  const used = () => [...new Set(players.map((p) => p.team).filter((t) => t !== null))].sort((a, b) => a - b);
+  const bySize = (teams) => [...teams].sort((a, b) => members(a).length - members(b).length || a - b);
+  if (!botsOnly) while (used().length > wanted) for (const p of members(bySize(used())[0])) p.team = null;
+  const teams = used();
+  for (let t = 0; teams.length < wanted; t++) if (!teams.includes(t)) teams.push(t);
+  for (const p of players) if (p.team === null) p.team = bySize(teams)[0];
+  for (;;) {
+    const order = bySize(teams);
+    const small = order[0];
+    const from = order.reverse().find((t) => members(t).length - members(small).length > 1 && (!botsOnly || members(t).some((p) => p.bot)));
+    if (from === undefined) return teams.sort((a, b) => a - b);
+    members(from).sort((a, b) => b.bot - a.bot || b.joined - a.joined)[0].team = small;
+  }
 }
 
 // Bots don't play the minigames: they get a believable made-up result instead.
