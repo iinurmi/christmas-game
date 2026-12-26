@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Steady Pour shows the target first:** each cup starts as see-through glass with the right amount of wine marked in it. It turns solid when you start pouring, and the line in the harder version hides too, so you pour blind.
 - **Timber!**, a new challenge: rub to saw down Christmas trees and lift your finger in time. If a tree falls on you, you still get some points, and the next tree gives a new chance.
 - **Special Delivery**, a new challenge: Santa flies over the children. Drop presents to the nice ones and twigs to the naughty ones, and aim a little ahead. In the harder version he gets faster and faster.
 - **3 more new challenges** (27 in total): **Present Shuffle** (follow the star present through three quick shuffles), **Catch Pekoni** (three taps catch the runaway Christmas ham, and swedes in disguise join the harder version) and **Steady Pour** (hold to pour wine into a solid cup, and let go before it spills).

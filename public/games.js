@@ -2352,7 +2352,7 @@ function pekoni(env, r) {
   };
 }
 
-/** Hold to pour, let go to stop. The cup is solid, so its size is the only clue to how long that takes. */
+/** Hold to pour, let go to stop. Each cup first shows how much to pour, and turns solid when the pouring starts. */
 function wine(env, r) {
   const REVEAL = 850 / env.speed;
   const FLOOR = 452;
@@ -2415,8 +2415,9 @@ function wine(env, r) {
         g.fillStyle = '#8f1f3d';
         g.fill();
       }
-      // the cup: a solid goblet that turns into glass once the pouring stops
-      const clear = Boolean(c.done);
+      // the cup: glass that shows the target, a solid goblet while pouring, and glass again for the result
+      const preview = !c.done && !pouring;
+      const clear = !pouring;
       const metal = clear ? 'rgba(255,255,255,.35)' : '#d9a83a';
       box(g, x - 7, FLOOR - 42, 14, 38, 3, metal);
       box(g, x - c.w * 0.36, FLOOR - 8, c.w * 0.72, 12, 6, metal);
@@ -2429,8 +2430,8 @@ function wine(env, r) {
         g.fillStyle = 'rgba(255,255,255,.2)';
         g.fill();
         g.clip();
-        const up = c.h * Math.min(1, f) * clamp((t - c.done.at) / 160);
-        g.fillStyle = '#a3264a';
+        const up = preview ? c.h * c.aim : c.h * Math.min(1, f) * clamp((t - c.done.at) / 160);
+        g.fillStyle = preview ? `rgba(238,110,150,${0.5 + Math.sin(t / 160) * 0.12})` : '#a3264a';
         g.fillRect(x - c.w / 2, top + c.h - up, c.w, up);
         g.fillStyle = 'rgba(255,255,255,.25)';
         g.fillRect(x - c.w * 0.38, top, c.w * 0.1, c.h);
@@ -2444,15 +2445,16 @@ function wine(env, r) {
         box(g, x - c.w / 2, top, c.w, c.h, [4, 4, round, round], '#d9a83a');
         box(g, x - c.w * 0.38, top + 12, c.w * 0.1, c.h - 30, 4, 'rgba(255,255,255,.4)');
         box(g, x - c.w / 2 - 4, top - 5, c.w + 8, 12, 6, '#f2cc66');
-        if (!env.twist) ornament(g, 'star', x, top + c.h * 0.52, c.w * 0.2);
+        ornament(g, 'star', x, top + c.h * 0.52, c.w * 0.2);
       }
       if (f > EDGE) for (const d of [-1, 1]) line(g, [[x + d * (c.w / 2 - 6), top], [x + d * (c.w / 2 + 4), top + 6], [x + d * (c.w / 2 + 4), FLOOR + 6]], '#a3264a', 8);
-      if (env.twist) { // stop here
+      if (preview || (c.done && env.twist)) { // stop here; hidden while pouring
         const y = top + c.h * (1 - c.aim);
         line(g, [[x - c.w / 2 - 8, y], [x + c.w / 2 + 8, y]], INK, 8);
         line(g, [[x - c.w / 2 - 8, y], [x + c.w / 2 + 8, y]], '#fff', 4);
         for (const d of [-1, 1]) poly(g, [[x + d * (c.w / 2 + 12), y], [x + d * (c.w / 2 + 30), y - 11], [x + d * (c.w / 2 + 30), y + 11]], '#ffd84f');
       }
+      if (preview) fitText(g, 'This much', x, top + c.h * (1 - c.aim / 2), 26, c.w - 16, '#fff', { outline: INK });
       // the bottle, with its mouth right above the cup
       g.save();
       g.translate(x, 112);
