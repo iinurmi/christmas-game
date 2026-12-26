@@ -1,7 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Tug of War**, the first challenge where teams play against each other live (28 in total): every team pulls its own rope, tied to one present, and tapping moves it on everyone's phone. The strongest team gets 100 points and the others up to 70. A team's strength is its average, so a team of 3 has no advantage. In the harder version you may only pull on green. It comes up once in every team game, unless the host unticks it, and never without teams.
 - **Team mode:** the host picks "Teams of 2" or "Teams of 3" in the lobby (at least 4 players, bots count). Everyone gets a team automatically and can tap "Join" to change, and the host can shuffle. A team dresses in its own colour and gets the average of its players' points, so a team of 3 has no advantage over a team of 2. In two rounds only the team's best score counts, and in two others only the lowest. The podium shows the teams, and the personal awards stay.
+- **Team names:** tap "Rename" in the lobby to name your team, up to 14 letters. The host can rename any team. An empty name brings back the original, and names stay while the room is open.
+- **Shuffle teams** mixes the players so that as few as possible get the same teammates again.
 - **Change teams or bots:** after a game, the host can go back to the lobby with everyone still in the room.
 - **Steady Pour scores by the line:** the closer you stop to the line, the more points, and going over it gives the fewest. The easier version now keeps the line visible while you pour.
 - **Steady Pour shows the target first:** each cup starts as see-through glass with the right amount of wine marked in it. It turns solid when you start pouring, and the line in the harder version hides too, so you pour blind.

@@ -1,8 +1,8 @@
 // Rooms live in memory only: a restart ends running games, and nothing about players is stored.
 import crypto from 'node:crypto';
 import {
-  BOT_NAMES, BOT_SKILLS, CODE_LETTERS, GAMES, HttpError, MAX_PLAYERS, MIN_TEAM_PLAYERS, TEAM_SIZES, bad, botResult, buildRounds, checkResult, cleanGames, cleanName, giveAwards, ranking,
-  scoreResult, settleTeams, teamPoints, uniqueName,
+  BOT_NAMES, BOT_SKILLS, CODE_LETTERS, GAMES, HttpError, MAX_PLAYERS, MIN_TEAM_PLAYERS, TEAM_NAMES, TEAM_SIZES, bad, botResult, buildRounds, checkResult, cleanGames, cleanName, cleanTeamName, giveAwards, livePoints, playable, ranking,
+  scoreResult, settleTeams, shuffleTeams, teamPoints, uniqueName,
 } from './logic.js';
 
 export const CHARACTER_COUNT = 10; // must match CHARACTERS in public/art.js, and be at least MAX_PLAYERS
@@ -108,7 +108,8 @@ export function createRooms(options = {}) {
     for (const p of active(room).filter((x) => x.bot)) {
       p.plan = botResult(room.rounds[room.index], p.skill);
       const { quality, timeMs } = p.plan;
-      for (let i = 1; i <= 4; i++) at((timeMs * i) / 5, () => showProgress(room, p, (quality * i) / 5));
+      const steps = GAMES[room.rounds[room.index].game].teams ? 16 : 5; // everyone watches a live challenge move
+      for (let i = 1; i < steps; i++) at((timeMs * i) / steps, () => showProgress(room, p, (quality * i) / steps));
       at(timeMs, () => { finishBot(p); broadcast(room); });
     }
   }
@@ -138,8 +139,15 @@ export function createRooms(options = {}) {
     finishBots(room);
     const r = room.rounds[room.index];
     const list = active(room);
+    // Someone who lost the connection doesn't pull the team down.
+    const counted = (team) => list.filter((p) => p.team === team.id && (p.bot || p.send || p.result));
+    const live = GAMES[r.game].teams;
+    const shared = new Map(live && livePoints(r, room.teams.map((team) => {
+      const pulls = counted(team).map((p) => p.result?.quality ?? 0);
+      return pulls.length ? pulls.reduce((a, b) => a + b, 0) / pulls.length : 0;
+    })).map((points, i) => [room.teams[i].id, points]));
     for (const p of list) {
-      p.points = scoreResult(r, p.result);
+      p.points = live ? shared.get(p.team) ?? 0 : scoreResult(r, p.result);
       p.score += p.points;
       p.stats.best = Math.max(p.stats.best, p.points);
       if (p.result) {
@@ -150,14 +158,12 @@ export function createRooms(options = {}) {
     const top = Math.max(0, ...list.map((p) => p.points));
     if (top > 0) for (const p of list) if (p.points === top) p.wins++;
     for (const team of room.teams) {
-      // Someone who lost the connection doesn't pull the team down.
-      const counted = list.filter((p) => p.team === team.id && (p.bot || p.send || p.result));
-      team.points = teamPoints(r.rule, counted.map((p) => p.points));
+      team.points = teamPoints(r.rule, counted(team).map((p) => p.points));
       team.score += team.points;
     }
     const topTeam = Math.max(0, ...room.teams.map((x) => x.points));
     if (topTeam > 0) for (const team of room.teams) if (team.points === topTeam) team.wins++;
-    const quickest = list.filter((p) => p.result?.quality > 0.6).sort((a, b) => a.result.timeMs - b.result.timeMs)[0];
+    const quickest = !live && list.filter((p) => p.result?.quality > 0.6).sort((a, b) => a.result.timeMs - b.result.timeMs)[0];
     if (quickest) quickest.stats.fast++;
     room.phase = 'scores';
     room.endsAt = Date.now() + t.scoresMs;
@@ -205,7 +211,7 @@ export function createRooms(options = {}) {
   // ---------- what the API calls ----------
   /** Keeps the teams even when someone comes or goes. During a game nobody changes team. */
   function settle(room, options) {
-    room.teams = room.teamSize ? settleTeams(room.players, room.teamSize, options).map((id) => ({ id, score: 0, wins: 0, points: 0 })) : [];
+    room.teams = room.teamSize ? settleTeams(room.players, room.teamSize, options).map((id) => ({ id, name: room.teamNames[id], score: 0, wins: 0, points: 0 })) : [];
   }
   const settleLobby = (room, options) => { if (room.phase === 'lobby') settle(room, options); };
 
@@ -245,7 +251,7 @@ export function createRooms(options = {}) {
     do code = Array.from({ length: 4 }, () => CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)]).join('');
     while (rooms.has(code));
     const room = {
-      code, phase: 'lobby', players: [], host: null, games: Object.keys(GAMES), teamSize: 0, teams: [], gameNo: 0, rounds: [], index: -1, startAt: 0, endsAt: 0,
+      code, phase: 'lobby', players: [], host: null, games: Object.keys(GAMES), teamSize: 0, teams: [], teamNames: [...TEAM_NAMES], gameNo: 0, rounds: [], index: -1, startAt: 0, endsAt: 0,
       awards: null, timer: null, botTimers: [], closing: false, joins: 0, touched: Date.now(),
     };
     rooms.set(code, room);
@@ -353,14 +359,22 @@ export function createRooms(options = {}) {
     broadcast(room);
   }
 
-  function shuffleTeams(who) {
+  function shuffleRoom(who) {
     teamHostOnly(who);
     const { room } = who;
     if (!room.teamSize) throw new HttpError(409, 'Teams are off');
-    for (const p of room.players) p.team = null;
-    const order = room.players.map((p) => ({ p, at: crypto.randomInt(2 ** 31) })).sort((a, b) => a.at - b.at).map((x) => x.p);
-    settleTeams(order, room.teamSize);
+    shuffleTeams(room.players, room.teamSize);
     settle(room);
+    broadcast(room);
+  }
+
+  /** Players name their own team, and the host any team. A name stays with its colour while the room is open. */
+  function renameTeam({ room, player }, body) {
+    if (!room.teamSize || room.phase !== 'lobby') throw new HttpError(409, 'Teams can only be changed in the lobby');
+    const team = room.teams.find((x) => x.id === body.team);
+    if (!team) throw bad('Unknown team');
+    if (player.team !== team.id && room.host !== player.id) throw new HttpError(403, 'Only the team or the host can rename it');
+    team.name = room.teamNames[team.id] = cleanTeamName(body.name, team.id, room.teamNames.filter((_, id) => id !== team.id));
     broadcast(room);
   }
 
@@ -389,6 +403,7 @@ export function createRooms(options = {}) {
     if (room.teamSize && room.players.filter((p) => p.send || p.bot).length < MIN_TEAM_PLAYERS) {
       throw new HttpError(409, `Teams need at least ${MIN_TEAM_PLAYERS} players`);
     }
+    if (!playable(room.games, room.teamSize > 0).length) throw new HttpError(409, 'The challenges you picked need teams');
     start(room);
   }
 
@@ -433,7 +448,7 @@ export function createRooms(options = {}) {
 
   return {
     create, join, auth, connect, progress, result, sweep, start: requestStart, addbot: addBot, removebot: removeBot, games: setGames,
-    teams: setTeams, team: joinTeam, shuffle: shuffleTeams, lobby: backToLobby,
+    teams: setTeams, team: joinTeam, shuffle: shuffleRoom, rename: renameTeam, lobby: backToLobby,
     leave: ({ room, player }) => remove(room, player),
     size: () => rooms.size,
     standings: (code) => ranking(get(code).players),

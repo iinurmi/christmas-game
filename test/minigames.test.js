@@ -96,7 +96,7 @@ test('picture guides draw for both versions', () => {
 test('only the less obvious challenges have a picture', () => {
   const has = (twist) => Object.keys(INFO).filter((id) => drawGuide(g, id, twist, 326, 0)).sort();
   assert.deepEqual(has(false), ['candles', 'delivery', 'drop', 'globe', 'lights', 'list', 'shop']);
-  assert.deepEqual(has(true), ['candles', 'delivery', 'drop', 'globe', 'ham', 'lights', 'list', 'pekoni', 'shop', 'wrap']);
+  assert.deepEqual(has(true), ['candles', 'delivery', 'drop', 'globe', 'ham', 'lights', 'list', 'pekoni', 'shop', 'tug', 'wrap']);
 });
 
 test('cards stay short, and only mention a change to players who saw the other version', () => {

@@ -10,10 +10,12 @@ export const bad = (message) => new HttpError(400, message);
 export const MAX_PLAYERS = 10; // public/art.js needs a colour for each, and giveAwards enough titles
 export const ROUNDS = 10;
 export const TEAM_SIZES = [2, 3]; // what the host can choose, besides no teams
+export const TEAM_NAMES = ['Red team', 'Green team', 'Blue team', 'Gold team', 'Purple team']; // in the order of COLORS in public/art.js
 export const MIN_TEAM_PLAYERS = 4; // two teams of two
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: they look like 1 and 0
 
 // ms: play time at normal speed. minMs: nobody can finish faster than this, so faster claims are rejected.
+// teams: only in team games, where the teams play one shared challenge live. See livePoints.
 // timed: finishing early earns up to 20 points. Otherwise all 100 points come from quality.
 export const GAMES = {
   drop: { ms: 8000, minMs: 3000, timed: false },
@@ -43,12 +45,23 @@ export const GAMES = {
   wine: { ms: 10000, minMs: 1800, timed: false },
   saw: { ms: 10000, minMs: 1500, timed: true },
   delivery: { ms: 9500, minMs: 3000, timed: false },
+  tug: { ms: 9500, minMs: 3000, timed: false, teams: true },
 };
+
+const cleanText = (input) => [...input.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 14).join('').trim();
 
 export function cleanName(input) {
   if (typeof input !== 'string') throw bad('Please type a nickname');
-  const name = [...input.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 14).join('').trim();
+  const name = cleanText(input);
   if (!name) throw bad('Please type a nickname');
+  return name;
+}
+
+/** A team's new name. An empty one brings back the original. `others` are the names of the other teams. */
+export function cleanTeamName(input, id, others) {
+  if (typeof input !== 'string') throw bad('Please type a team name');
+  const name = cleanText(input) || TEAM_NAMES[id];
+  if (others.some((x) => x.toLowerCase() === name.toLowerCase())) throw new HttpError(409, 'Another team has that name');
   return name;
 }
 
@@ -87,12 +100,18 @@ function pickGames(games, rand) {
   return out.slice(0, ROUNDS);
 }
 
+/** The chosen challenges that can come up: the team ones need teams. */
+export const playable = (games, teams) => games.filter((g) => teams || !GAMES[g].teams);
+
 /** 10 challenges out of the chosen ones, all different if at least 10 are chosen. The trickier version (twist) is used in the second half.
  * One surprise bonus round in the middle (4-7) gives double points, and the last round gives triple.
- * With teams, two other rounds count only the team's best score and two only its lowest. */
+ * With teams, the team challenges always come up, and two other rounds count only the team's best score and two only its lowest. */
 export function buildRounds(rand = Math.random, games = Object.keys(GAMES), teams = false) {
   const bonus = 3 + Math.floor(rand() * 4);
-  const rounds = pickGames(games, rand).map((game, i) => ({
+  const pool = playable(games, teams);
+  const live = pool.filter((g) => GAMES[g].teams);
+  const others = shuffle(pool.filter((g) => !GAMES[g].teams), rand);
+  const rounds = pickGames([...live, ...others].slice(0, ROUNDS), rand).map((game, i) => ({
     game,
     twist: i >= ROUNDS / 2,
     bonus: i === bonus,
@@ -102,9 +121,9 @@ export function buildRounds(rand = Math.random, games = Object.keys(GAMES), team
     duration: Math.round(GAMES[game].ms / (1 + i * 0.03)),
   }));
   if (teams) {
-    const plain = rounds.filter((r, i) => i > 0 && r.times === 1);
+    const plain = rounds.filter((r, i) => i > 0 && r.times === 1 && !GAMES[r.game].teams);
     const special = shuffle(plain, rand);
-    ['best', 'best', 'lowest', 'lowest'].forEach((rule, i) => { special[i].rule = rule; });
+    ['best', 'lowest', 'best', 'lowest'].forEach((rule, i) => { if (special[i]) special[i].rule = rule; });
   }
   return rounds;
 }
@@ -136,6 +155,13 @@ export function teamPoints(rule, points) {
   return Math.round(points.reduce((a, b) => a + b, 0) / points.length);
 }
 
+/** Points for each team in a shared live challenge, from how hard each one pulled (0-1).
+ * The winner gets everything, the others up to 70. */
+export function livePoints(round, pulls) {
+  const best = Math.max(0, ...pulls);
+  return pulls.map((x) => (best ? Math.round(x === best ? 100 : (70 * x) / best) * round.times : 0));
+}
+
 /** Puts everyone in a team and evens the teams out, moving as few people as possible: bots first, then the newest.
  * With `botsOnly`, people stay where they chose to be, so a team can be empty.
  * Changes `team` on the players and returns the teams. */
@@ -157,6 +183,22 @@ export function settleTeams(players, size, { botsOnly = false } = {}) {
   }
 }
 
+/** Random new teams. Of many tries, the one with the fewest old teammates together wins, so a shuffle always feels like one. */
+export function shuffleTeams(players, size, rand = Math.random) {
+  const before = players.map((p) => p.team);
+  let best = null;
+  for (let i = 0; i < 40 && best?.repeats !== 0; i++) {
+    for (const p of players) p.team = null;
+    settleTeams(shuffle(players, rand), size);
+    let repeats = 0;
+    players.forEach((p, a) => players.forEach((q, b) => {
+      if (a < b && p.team === q.team && before[a] !== null && before[a] === before[b]) repeats++;
+    }));
+    if (!best || repeats < best.repeats) best = { repeats, teams: players.map((p) => p.team) };
+  }
+  players.forEach((p, i) => { p.team = best.teams[i]; });
+}
+
 // Bots don't play the minigames: they get a believable made-up result instead.
 export const BOT_NAMES = ['Nutmeg', 'Tinsel', 'Pickle', 'Mitten', 'Fudge', 'Sprout', 'Clove', 'Marzipan', 'Icicle'];
 export const BOT_SKILLS = [0.45, 0.65, 0.85]; // rough average quality of a weak, a normal and a strong bot
@@ -164,8 +206,9 @@ export const BOT_SKILLS = [0.45, 0.65, 0.85]; // rough average quality of a weak
 export function botResult(round, skill, rand = Math.random) {
   const flop = rand() < 0.25 * (1 - skill);
   const raw = flop ? rand() * 0.25 : skill + (rand() - 0.5) * 0.5;
-  const quality = raw > 0.95 ? 1 : Math.max(0.05, raw);
-  const { timed, minMs } = GAMES[round.game];
+  const { timed, minMs, teams } = GAMES[round.game];
+  // Full marks in a team challenge are 14 taps a second, more than people manage.
+  const quality = teams ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : raw > 0.95 ? 1 : Math.max(0.05, raw);
   const share = timed ? 0.95 - skill * 0.35 - rand() * 0.2 : 0.9 + rand() * 0.1;
   const timeMs = Math.min(round.duration, Math.max(minMs, Math.round(round.duration * share)));
   return { quality, timeMs, oops: Math.floor(rand() * (1 - quality) * 6) };
