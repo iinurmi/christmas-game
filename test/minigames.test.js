@@ -1,7 +1,7 @@
 // Plays the real minigame code without a screen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INFO, NAMES, SHAPES, cardText, drawGuide, likeness, makeGame, seeded } from '../public/games.js';
+import { INFO, NAMES, SHAPES, cardText, drawGuide, lift, likeness, makeGame, rawGame, seeded } from '../public/games.js';
 import { GAMES } from '../src/logic.js';
 
 // A stand-in canvas that accepts every drawing command.
@@ -9,21 +9,21 @@ const g = new Proxy({}, {
   get: (_, k) => (k === 'measureText' ? () => ({ width: 50 }) : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}),
   set: () => true,
 });
-function setup(id, seed, twist) {
+function setup(id, seed, twist, make = rawGame) {
   let now = 0;
   const log = { finished: false, oops: 0 };
   const env = {
     seed, twist, speed: 1.45, duration: Math.round(GAMES[id].ms / 1.27), color: '#fff', sfx() {}, good() {}, progress() {},
     time: () => now, oops: () => { log.oops++; }, finish: () => { log.finished = true; },
   };
-  const game = makeGame(id, env);
+  const game = make(id, env);
   return { game, log, env, tick: (t, paint = true) => { now = t; game.update?.(t); if (paint) game.draw(g, t); } };
 }
 
 for (const id of Object.keys(INFO)) {
   test(`${id}: draws, scores 0 when nothing is done, and stays between 0 and 1`, () => {
     for (let seed = 1; seed <= 60; seed++) for (const twist of [false, true]) {
-      const { game, tick, env } = setup(id, seed, twist);
+      const { game, tick, env } = setup(id, seed, twist, makeGame);
       for (let t = 0; t <= env.duration; t += 100) tick(t);
       if (id !== 'drop') assert.equal(game.quality(), 0);
       let r = seed;
@@ -38,6 +38,32 @@ for (const id of Object.keys(INFO)) {
     }
   });
 }
+
+test('trying always gives some points, and a better result always gives more', () => {
+  for (const id of Object.keys(INFO).filter((x) => !INFO[x].teams)) for (const twist of [false, true]) {
+    const { game } = setup(id, 1, twist, makeGame);
+    game.down(5, 5, 1);
+    game.up?.(1);
+    assert.ok(game.quality() >= 0.2 && game.quality() <= 1, `${id} ${game.quality()}`);
+  }
+  assert.equal(lift(1), 1);
+  for (let q = 0; q < 1; q += 0.01) assert.ok(lift(q + 0.01) > lift(q));
+});
+
+test('ham: a mouse bonked early gives more than one bonked next to the ham', () => {
+  const tapAt = (when) => {
+    let least = 1; // of the hits: other mice may still be further away
+    for (let x = 20; x < 360; x += 40) for (let y = 20; y < 520; y += 40) {
+      const s = setup('ham', 3, false);
+      s.tick(when);
+      s.game.down(x, y);
+      if (s.game.quality()) least = Math.min(least, s.game.quality());
+    }
+    return least;
+  };
+  const [early, late] = [tapAt(600), tapAt(250 + 2300 / 1.45 - 60)];
+  assert.ok(late > 0 && early > late * 1.4, `${early} ${late}`);
+});
 
 test('games that can be solved by trying reach a full or near-full score', () => {
   for (let seed = 1; seed <= 40; seed++) for (const twist of [false, true]) {

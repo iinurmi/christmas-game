@@ -270,7 +270,7 @@ function roof(env, r) {
     if (stopped !== null) return;
     stopped = env.time();
     const off = Math.abs(sleigh(stopped) - chimney(stopped));
-    q = off < 7 ? 1 : clamp(1 - off / 130);
+    q = off < 7 ? 1 : clamp(1 - off / 130, 0.1);
     if (q < 0.5) env.oops();
     env.progress(q);
     env.finish();
@@ -689,7 +689,7 @@ function chute(env, r) {
       if (landed === null && t >= land) {
         landed = t;
         const off = Math.abs(x - target);
-        q = !touched ? 0 : off < 13 ? 1 : clamp(1 - off / 130);
+        q = !touched ? 0 : off < 13 ? 1 : clamp(1 - off / 130, 0.1);
         if (q < 0.5) env.oops();
         env.finish();
       }
@@ -1181,6 +1181,7 @@ function ham(env, r) {
   const run = 2300 / env.speed;
   const HAM = [W / 2, 268];
   const last = env.duration - run - 250;
+  const QUICK = 0.4; // bonked before this much of the way to the ham: full points
   const cats = env.twist ? shuffle([1, 1, 1, 0, 0, 0, 0, 0, 0, 0], r) : [];
   const guests = Array.from({ length: n }, (_, i) => {
     const a = r() * Math.PI * 2;
@@ -1193,11 +1194,11 @@ function ham(env, r) {
     const side = Math.sin(p * 9 + k.wob) * 16;
     return [HAM[0] + Math.cos(k.a) * 215 * far - Math.sin(k.a) * side, HAM[1] + Math.sin(k.a) * 245 * far + Math.cos(k.a) * side];
   };
-  let hits = 0;
+  let points = 0;
   let wrong = 0;
   let bites = 0;
   let spoon = { at: -9999, x: 0, y: 0 };
-  const quality = () => clamp((hits - wrong) / total);
+  const quality = () => clamp((points - wrong * 0.5) / total);
   return {
     quality,
     down(x, y) {
@@ -1207,7 +1208,13 @@ function ham(env, r) {
       if (!k || k[0] > 42) return env.sfx('swish');
       k[1].state = 'bonk';
       k[1].end = t;
-      if (k[1].cat) { wrong++; env.oops(); } else { hits++; env.good(); }
+      if (k[1].cat) { wrong++; env.oops(); } else {
+        // The closer the mouse got, the fewer points: down to half right next to the ham.
+        const p = (t - k[1].at) / run;
+        k[1].quick = p <= QUICK;
+        points += 1 - 0.5 * clamp((p - QUICK) / (1 - QUICK));
+        env.good();
+      }
       env.progress(quality());
     },
     update(t) {
@@ -1248,6 +1255,7 @@ function ham(env, r) {
           g.scale(1 + 0.3 * Math.sin(age / 50), 0.6);
           mouse(g, 0, 0, d, t, true);
           g.restore();
+          if (k.quick) text(g, 'QUICK!', clamp(x, 50, W - 50), Math.max(24, y - 62), 24, '#ffd84f', { outline: INK });
           for (let i = 0; i < 3; i++) star(g, x + Math.cos(age / 90 + i * 2.1) * 30, y - 32 + Math.sin(age / 90 + i * 2.1) * 9, 8, '#ffd84f');
         } else if (k.state === 'ate') {
           if (k.cat) { if (age < 700) kitten(g, ...place(k, k.end), d, t); continue; }
@@ -2374,8 +2382,9 @@ function wine(env, r) {
   const level = (c, t) => c.wine + (c === cups[i] && since !== null ? Math.max(0, t - since) / c.full : 0);
   const score = (c, t) => {
     const p = level(c, t) / c.aim; // 1 is right on the line
-    if (p > EDGE) return clamp(0.15 - (p - EDGE) * 0.4); // going over gives the fewest points
-    return clamp((p - 0.25) / 0.7); // the closer to the line, the more points
+    if (!p) return 0;
+    if (p > EDGE) return clamp(0.35 - (p - EDGE), 0.1); // a bit over is worth much less than a bit under, but never nothing
+    return clamp((p - 0.25) / 0.7, 0.1); // the closer to the line, the more points
   };
   const total = (t) => clamp(cups.reduce((sum, c) => sum + score(c, t), 0) / 3);
   const start = () => { if (since === null && !cups[i].done) { since = env.time(); env.sfx('swish'); } };
@@ -2850,4 +2859,17 @@ function tug(env, r) {
   };
 }
 const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine, saw, delivery, tug };
-export const makeGame = (id, env) => MAKERS[id](env, seeded(env.seed));
+/** The minigame's own scoring, without the points for trying. */
+export const rawGame = (id, env) => MAKERS[id](env, seeded(env.seed));
+/** Lifts only the lowest results: 0 becomes 0.2, a half stays about the same and 1 stays 1. */
+export const lift = (q) => q + 0.2 * (1 - q) ** 3;
+/** One bad round must not cost the whole game, so everyone who tries gets some points. Doing nothing still gives none. */
+export function makeGame(id, env) {
+  if (INFO[id].teams) return rawGame(id, env); // teams are compared with each other, see livePoints in src/logic.js
+  let tried = false;
+  const score = (q) => (tried ? lift(q) : q);
+  const game = rawGame(id, { ...env, progress: (q) => env.progress(score(q)) });
+  const wrapped = { ...game, quality: () => score(game.quality()) };
+  for (const input of ['down', 'key']) if (game[input]) wrapped[input] = (...args) => { tried = true; return game[input](...args); };
+  return wrapped;
+}
