@@ -141,3 +141,30 @@ test('the host chooses the challenges between games, and everyone sees it', asyn
   assert.equal((await a.until((x) => x.phase === 'play' && x.gameNo === 2)).round.game, 'tree');
   await s.stop();
 });
+
+test('only the host can end a running game, and everyone goes back to the lobby', async () => {
+  const s = await startApp({ rooms: { ...FAST, durationScale: 1 } }); // rounds far too long to end by themselves
+  const a = await s.player('Aino');
+  const b = await s.player('Bram', a.code);
+  const gone = await s.player('Gone', a.code);
+  await a.post('addbot');
+  assert.equal((await a.post('end')).status, 409, 'nothing to end in the lobby');
+  await a.post('start');
+  await a.until((x) => x.phase === 'play');
+  const late = await s.player('Late', a.code);
+  gone.disconnect();
+  await a.until((x) => x.players.some((p) => p.name === 'Gone' && !p.connected));
+  assert.equal((await b.post('end')).status, 403);
+  assert.equal((await a.post('end')).status, 200);
+  for (const p of [a, b, late]) {
+    const x = await p.until((y) => y.phase === 'lobby');
+    assert.ok(x.round === null && x.players.every((y) => !y.waiting));
+  }
+  await a.until((x) => !x.players.some((p) => p.name === 'Gone')); // no ghost left in the lobby
+  await sleep(200);
+  assert.equal(a.states.findLast((x) => x.type === 'state').phase, 'lobby', 'no timer from the old game');
+  assert.equal((await a.post('start')).status, 200);
+  const again = await a.until((x) => x.phase === 'play' && x.gameNo === 2);
+  assert.equal(again.round.index, 0);
+  await s.stop();
+});

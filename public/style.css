@@ -112,5 +112,10 @@ ol.scores.crowd { gap: 4px; }
 ol.scores.crowd li { grid-template-columns: 38px 1fr auto auto; padding: 1px 14px 1px 8px; font-size: 16px; line-height: 1.15; }
 ol.scores.crowd .name small { font-size: 13px; }
 ol.scores.crowd .total { font-size: 20px; }
+.place { display: flex; align-items: center; }
+#end { min-width: 44px; min-height: 44px; padding: 0; background: none; color: var(--soft); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#end.holding { color: var(--gold); background: rgba(255,255,255,.12); transition: background 1s, color 1s; }
+dialog { width: min(340px, 90vw); padding: 18px; border: 0; border-radius: 18px; background: var(--dusk); color: var(--cream); text-align: center; }
+dialog::backdrop { background: rgba(10,14,40,.6); }
 #notice { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); margin: 0; width: max-content; max-width: 90vw; background: var(--cream); color: var(--ink); font-weight: 700; padding: 12px 18px; border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
 @media (max-height: 620px) { .hero { display: none; } }

@@ -13,13 +13,24 @@
 </head>
 <body>
   <header>
-    <span id="where"></span>
+    <span class="place">
+      <span id="where"></span>
+      <button type="button" id="end" aria-label="End the game" hidden>⋯</button>
+    </span>
     <span class="toggles">
       <button type="button" id="music" class="quiet">Music off</button>
       <button type="button" id="sound" class="quiet">Sound on</button>
     </span>
   </header>
   <main id="main"></main>
+  <dialog id="ending" aria-labelledby="endtitle">
+    <h2 id="endtitle">End the game for everyone?</h2>
+    <p>You all go back to the lobby and the points are lost. The game keeps running until you choose.</p>
+    <div class="stack">
+      <button type="button" id="keep" class="main">Keep playing</button>
+      <button type="button" id="endnow">End game</button>
+    </div>
+  </dialog>
   <p id="notice" role="status" hidden></p>
   <noscript>Tonttu Rush needs JavaScript.</noscript>
 </body>
