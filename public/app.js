@@ -59,6 +59,7 @@ function dropSeat(message) {
   state = null;
   round = null;
   podium = null;
+  picker = null;
   sessionStorage.removeItem('tr-seat');
   localStorage.removeItem('tr-seat');
   setMusic(false);
@@ -245,6 +246,56 @@ const botButtons = () => h('div', { class: 'row even' },
   state.players.length < COLORS.length ? botButton('addbot', 'Add bot') : null,
   state.players.some((p) => p.bot) ? botButton('removebot', 'Remove bot') : null);
 
+// ---------- choosing the challenges ----------
+let picker = null; // the challenges ticked so far, while the host has the list open
+const gamesText = () => {
+  const all = Object.keys(INFO).length;
+  return state.games.length === all ? `all ${all}` : `${state.games.length} of ${all}`;
+};
+const pickerButton = () => h('button', { type: 'button', onclick: openPicker }, `Challenges: ${gamesText()}`);
+
+function openPicker() {
+  const picked = new Set(state.games);
+  picker = picked;
+  const count = h('p', { class: 'lead', role: 'status' });
+  const done = h('button', { type: 'button', class: 'main', onclick: async () => {
+    done.disabled = true;
+    try {
+      await send('games', { games: [...picked] });
+      if (picker !== picked) return; // the screen has already changed
+      picker = null;
+      state.games = [...picked];
+      render(state);
+    } catch (e) {
+      notice(e.message);
+      update();
+    }
+  } }, 'Done');
+  const ticks = Object.entries(INFO).map(([game, info]) => {
+    const tick = h('input', { type: 'checkbox', onchange: () => {
+      if (tick.checked) picked.add(game);
+      else picked.delete(game);
+      update();
+    } });
+    return { game, tick, row: h('li', {}, h('label', {}, tick, h('span', {}, info.title))) };
+  });
+  const update = () => {
+    for (const { game, tick } of ticks) tick.checked = picked.has(game);
+    const n = picked.size;
+    count.textContent = n === 0 ? 'Pick at least one' : n < 10 ? `${n} picked. Some will repeat.` : `${n} picked`;
+    done.disabled = n === 0;
+  };
+  const setAll = (on) => { for (const { game } of ticks) { if (on) picked.add(game); else picked.delete(game); } update(); };
+  show('',
+    h('h2', {}, 'Challenges'),
+    h('div', { class: 'row even' },
+      h('button', { type: 'button', class: 'quiet', onclick: () => setAll(true) }, 'Pick all'),
+      h('button', { type: 'button', class: 'quiet', onclick: () => setAll(false) }, 'Clear all')),
+    h('ul', { class: 'picks' }, ticks.map((x) => x.row)),
+    h('div', { class: 'bottom' }, count, done));
+  update();
+}
+
 /** More than 6 players: smaller elves and rows, so everyone fits on a phone screen. */
 const crowded = () => state.players.length > 6;
 
@@ -259,6 +310,7 @@ function lobby() {
     h('div', { class: 'stack' },
       h('button', { type: 'button', onclick: share }, 'Invite friends'),
       isHost() ? botButtons() : null,
+      isHost() ? pickerButton() : h('p', { class: 'lead' }, `Challenges: ${gamesText()}`),
       isHost() ? h('button', { type: 'button', class: 'main', onclick: startGame }, n === 1 ? 'Play solo' : `Start with ${n} players`)
         : h('p', { class: 'lead' }, `Waiting for ${hostName()} to start`),
       leaveButton()));
@@ -330,6 +382,7 @@ function finalScreen() {
     h('div', { class: 'stack' },
       isHost() ? h('button', { type: 'button', class: 'main', onclick: startGame }, 'Play again')
         : h('p', { class: 'lead' }, `Waiting for ${hostName()} to start again`),
+      isHost() ? pickerButton() : null,
       h('button', { type: 'button', onclick: share }, 'Invite friends'),
       leaveButton()));
 }
@@ -337,6 +390,8 @@ function finalScreen() {
 function render(before) {
   const me = state.players.find((p) => p.id === state.you);
   const changed = before?.phase !== state.phase;
+  if (picker && !changed && isHost()) return; // someone came or left: keep the list open
+  picker = null;
   if (podium && state.phase === 'final' && podium.gameNo === state.gameNo) return; // someone came or left: keep the show going
   podium = null;
   if (state.phase === 'play' && !me.waiting) {

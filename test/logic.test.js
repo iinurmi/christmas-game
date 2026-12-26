@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GAMES, MAX_PLAYERS, buildRounds, checkResult, cleanName, giveAwards, ranking, scoreResult, uniqueName } from '../src/logic.js';
+import { GAMES, MAX_PLAYERS, buildRounds, checkResult, cleanGames, cleanName, giveAwards, ranking, scoreResult, uniqueName } from '../src/logic.js';
 
 test('a game has 10 different challenges, one bonus in the middle, and a triple last round', () => {
   const seen = new Set();
@@ -75,4 +75,23 @@ test('every minigame on the server exists in the browser code', async () => {
   globalThis.localStorage ??= { getItem: () => null, setItem() {} };
   const { INFO } = await import('../public/games.js');
   assert.deepEqual(Object.keys(INFO).sort(), Object.keys(GAMES).sort());
+});
+
+test('only chosen challenges are played, evenly and never twice in a row', () => {
+  const all = Object.keys(GAMES);
+  for (let n = 1; n <= all.length; n++) {
+    for (let i = 0; i < 50; i++) {
+      const games = all.slice(-n);
+      const list = buildRounds(Math.random, games).map((x) => x.game);
+      assert.equal(list.length, 10);
+      assert.ok(list.every((g) => games.includes(g)));
+      assert.equal(new Set(list).size, Math.min(n, 10));
+      if (n > 1) assert.ok(list.every((g, k) => g !== list[k - 1]), String(list));
+    }
+  }
+});
+
+test('the choice of challenges is checked', () => {
+  assert.deepEqual(cleanGames(['roof', 'drop', 'roof']), ['drop', 'roof']);
+  for (const wrong of [undefined, 'drop', {}, [], ['nope'], ['toString'], [1], [['drop']]]) assert.throws(() => cleanGames(wrong));
 });

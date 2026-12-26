@@ -62,11 +62,29 @@ function shuffle(list, rand) {
   return a;
 }
 
-/** 10 different challenges out of all of them. The trickier version (twist) is used in the second half.
+/** The host's choice of challenges, checked and in our own order. */
+export function cleanGames(input) {
+  if (!Array.isArray(input) || !input.every((g) => typeof g === 'string' && Object.hasOwn(GAMES, g))) throw bad('Unknown challenge');
+  if (!input.length) throw bad('Pick at least one challenge');
+  return Object.keys(GAMES).filter((g) => input.includes(g));
+}
+
+/** Every challenge comes once before any comes again, and never twice in a row (unless there is only one). */
+function pickGames(games, rand) {
+  const out = [];
+  while (out.length < ROUNDS) {
+    const next = shuffle(games, rand);
+    if (next[0] === out.at(-1)) next.push(next.shift());
+    out.push(...next);
+  }
+  return out.slice(0, ROUNDS);
+}
+
+/** 10 challenges out of the chosen ones, all different if at least 10 are chosen. The trickier version (twist) is used in the second half.
  * One surprise bonus round in the middle (4-7) gives double points, and the last round gives triple. */
-export function buildRounds(rand = Math.random) {
+export function buildRounds(rand = Math.random, games = Object.keys(GAMES)) {
   const bonus = 3 + Math.floor(rand() * 4);
-  return shuffle(Object.keys(GAMES), rand).slice(0, ROUNDS).map((game, i) => ({
+  return pickGames(games, rand).map((game, i) => ({
     game,
     twist: i >= ROUNDS / 2,
     bonus: i === bonus,
