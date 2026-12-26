@@ -267,7 +267,7 @@ export function bigExtras(g, t, sugar, character = myCharacter) {
 }
 
 /** The tonttu: a bean-shaped elf with one tooth and enormous mittens, dressed as one of the CHARACTERS. */
-export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null, t = 0, character = myCharacter } = {}) {
+export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null, t = 0, character = myCharacter, look = null } = {}) {
   g.save();
   g.translate(x, y);
   g.scale(s, s);
@@ -289,8 +289,9 @@ export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null
   box(g, -31, -34, 62, 78, 30, color);
   box(g, -22, -24, 44, 36, 18, prop === 'soot' ? '#6d6670' : '#f7cda8');
   (HATS[character] || zigzagCap)(g, color, t);
-  // face
-  if (mood === 'happy') {
+  // face (`look` draws another one)
+  if (look) look(g);
+  else if (mood === 'happy') {
     line(g, [[-14, -6], [-10, -11], [-6, -6]], INK, 3);
     line(g, [[6, -6], [10, -11], [14, -6]], INK, 3);
     g.beginPath();

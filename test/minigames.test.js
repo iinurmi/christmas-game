@@ -122,8 +122,8 @@ test('picture guides draw for both versions', () => {
 
 test('only the less obvious challenges have a picture', () => {
   const has = (twist) => Object.keys(INFO).filter((id) => drawGuide(g, id, twist, 326, 0)).sort();
-  assert.deepEqual(has(false), ['candles', 'delivery', 'drop', 'globe', 'lights', 'list', 'shop']);
-  assert.deepEqual(has(true), ['candles', 'delivery', 'drop', 'globe', 'ham', 'lights', 'list', 'pekoni', 'shop', 'tug', 'wrap']);
+  assert.deepEqual(has(false), ['candles', 'curling', 'delivery', 'drop', 'globe', 'lights', 'list', 'shop']);
+  assert.deepEqual(has(true), ['candles', 'curling', 'delivery', 'drop', 'globe', 'ham', 'lights', 'list', 'pekoni', 'shop', 'tug', 'wrap']);
 });
 
 test('cards stay short, and only mention a change to players who saw the other version', () => {
@@ -679,6 +679,127 @@ test('delivery: the right thing at the right moment gives a full score, and only
   }
 });
 
+test('photo: a perfect photo is possible more than once, and most moments are not perfect', () => {
+  for (let seed = 1; seed <= 60; seed++) for (const twist of [false, true]) {
+    const s0 = setup('photo', seed, twist);
+    let good = 0;
+    let moments = 0;
+    let runs = 0;
+    let was = false;
+    let n = 0;
+    for (let t = 600; t < s0.env.duration - 1000; t += 40, n++) {
+      const s = setup('photo', seed, twist);
+      s.tick(t, false);
+      s.game.down(0, 0);
+      const ok = s.game.quality() === 1;
+      if (ok) { good++; runs++; }
+      if (ok && !was) moments++;
+      if (!ok && was) { assert.ok(runs * 40 >= 300 || twist, `seed ${seed}: long enough to react`); runs = 0; }
+      was = ok;
+    }
+    assert.ok(moments >= 2, `seed ${seed} ${twist}: ${moments}`);
+    assert.ok(good / n < 0.45, `seed ${seed}: ${good / n}`);
+  }
+});
+
+test('nose: sniffing just in time gives a full score, too early gives little and too late nothing', () => {
+  for (let seed = 1; seed <= 40; seed++) for (const twist of [false, true]) {
+    const run = (wait) => { // sniffs `wait` ms before each drop falls, found on a copy where nobody sniffs from then on
+      const taps = [];
+      const replay = () => {
+        const s = setup('nose', seed, twist);
+        let i = 0;
+        const step = (t) => { s.tick(t, false); while (i < taps.length && taps[i][0] <= t) { s.game.down(taps[i][1], 0); i++; } };
+        return { s, step };
+      };
+      for (let k = 0; k < (twist ? 6 : 4); k++) {
+        const { s, step } = replay();
+        let fell = null;
+        let seen = 0;
+        for (let t = 0; t < s.env.duration && fell === null; t += 5) { step(t); const now = s.log.oops; if (now > seen) { seen = now; if (!taps.some(([a]) => Math.abs(a - t) < 6)) fell = t; } }
+        if (fell === null) break;
+        const before = twist ? [90, 270].find((x) => { const c = replay(); for (let t = 0; t <= fell - wait; t += 5) c.step(t); const q = c.s.game.quality(); c.s.game.down(x, 0); const gained = c.s.game.quality() - q; if (gained <= 0) return false; for (let t = fell - wait; t <= fell + 5; t += 5) c.step(t); return c.s.log.oops <= seen - 1 + (gained < 0.09 ? 1 : 0); }) : 180;
+        taps.push([fell - wait, before ?? 90]);
+        taps.sort((a, b) => a[0] - b[0]);
+      }
+      const { s, step } = replay();
+      for (let t = 0; t < s.env.duration && !s.log.finished; t += 5) step(t);
+      return s;
+    };
+    const just = run(25);
+    assert.ok(just.game.quality() > 0.9, `seed ${seed} ${twist}: ${just.game.quality()}`);
+    assert.ok(just.log.finished);
+    if (!twist) assert.ok(run(500).game.quality() < 0.65);
+  }
+  const mash = setup('nose', 1, false);
+  for (let t = 0; t < mash.env.duration && !mash.log.finished; t += 60) { mash.tick(t, false); mash.game.down(180, 0); }
+  assert.ok(mash.game.quality() <= 0.11, 'tapping all the time does not pay');
+});
+
+test('nose: the drops fit in the time also at normal speed', () => {
+  for (const [round, twist] of [[0, false], [5, true], [9, true]]) for (let seed = 1; seed <= 30; seed++) {
+    let now = 0;
+    let finished = false;
+    const env = { seed, twist, speed: 1 + round * 0.05, duration: Math.round(GAMES.nose.ms / (1 + round * 0.03)), color: '#fff', sfx() {}, good() {}, oops() {}, progress() {}, time: () => now, finish: () => { finished = true; } };
+    const game = rawGame('nose', env);
+    for (; now < env.duration; now += 10) game.update(now);
+    assert.ok(finished, `round ${round} seed ${seed}`);
+  }
+});
+
+/** Swipes up `length` units in `ms`, then waits for the mug to stop. */
+function slide(s, t, length, ms) {
+  s.tick(t, false);
+  s.game.down(140, 430);
+  for (let i = 1; i <= 5; i++) { s.tick(t + (ms * i) / 5, false); s.game.move(140, 430 - (length * i) / 5); }
+  s.game.up();
+  for (let k = t + ms; k < t + ms + 960; k += 10) s.tick(k, false);
+  return t + ms + 960;
+}
+test('mug: the right strength gives a full score, all soft or all hard swipes do not', () => {
+  for (let seed = 1; seed <= 15; seed++) for (const twist of [false, true]) {
+    const s = setup('mug', seed, twist);
+    const best = [];
+    let t = 50;
+    for (let n = 0; n < 4; n++) {
+      let top = [-1];
+      for (let v = 0.3; v < 4; v *= 1.06) {
+        const c = setup('mug', seed, twist);
+        let u = 50;
+        for (const b of best) u = slide(c, u, b * 60, 60);
+        slide(c, u, v * 60, 60);
+        if (c.game.quality() > top[0]) top = [c.game.quality(), v];
+      }
+      best.push(top[1]);
+      t = slide(s, t, top[1] * 60, 60);
+    }
+    assert.ok(s.game.quality() > 0.99, `seed ${seed} ${s.game.quality()}`);
+    assert.ok(s.log.finished);
+    for (const v of [0.3, 6]) {
+      const c = setup('mug', seed, twist);
+      let u = 50;
+      for (let n = 0; n < 4; n++) u = slide(c, u, v * 60, 60);
+      assert.ok(c.game.quality() < 0.4, `${v}: ${c.game.quality()}`);
+    }
+  }
+});
+test('mug: a tap or a slow drag does not throw, and the keyboard works too', () => {
+  const s = setup('mug', 1, false);
+  s.tick(100);
+  s.game.down(140, 430);
+  s.game.up();
+  s.game.down(140, 430);
+  s.game.move(140, 300);
+  s.tick(600);
+  s.game.up();
+  s.tick(2000);
+  assert.equal(s.log.oops, 0);
+  s.game.key('space');
+  s.tick(2400);
+  s.game.keyUp('space');
+  s.tick(3300);
+  assert.ok(s.game.quality() > 0 || s.log.oops === 1);
+});
 test('flight: a player who watches the missiles dodges every one, and a sleigh that stays still is hit by every one', () => {
   // Drags the finger by [dx, dy] at each given time, then plays on until `until`.
   const play = (seed, twist, moves, until) => {

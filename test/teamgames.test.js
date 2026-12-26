@@ -11,16 +11,20 @@ const g = new Proxy({}, {
   set: () => true,
 });
 
-test('every team game has all three team-against-team challenges, and other games none', () => {
-  assert.deepEqual(VERSUS, ['tug', 'fight', 'shovel']);
+test('every team game has three different team-against-team challenges, and other games none', () => {
+  assert.deepEqual(VERSUS, ['tug', 'curling', 'fight', 'shovel']);
   for (const id of Object.keys(INFO)) assert.equal(Boolean(INFO[id].teams), Boolean(GAMES[id].teams), id);
+  const seen = new Set();
   for (let i = 0; i < 300; i++) {
     const rounds = buildRounds(Math.random, undefined, true);
-    assert.deepEqual(rounds.map((r) => r.game).filter((x) => VERSUS.includes(x)).sort(), [...VERSUS].sort());
+    const live = rounds.map((r) => r.game).filter((x) => VERSUS.includes(x));
+    assert.equal(live.length, 3);
+    live.forEach((x) => seen.add(x));
     assert.equal(new Set(rounds.map((r) => r.game)).size, ROUNDS);
     for (const rule of ['best', 'lowest']) assert.equal(rounds.filter((r) => r.rule === rule).length, 2);
     assert.ok(buildRounds().every((r) => !GAMES[r.game].teams));
   }
+  assert.equal(seen.size, VERSUS.length, 'all of them get their turn');
 });
 
 /** Plays with a given frame time, touch delay and network: `rivals` is how strong the others look. */
@@ -36,6 +40,7 @@ function play(id, seed, twist, { frame = 16, delay = 0, rivals = () => 0 }) {
   const r = seeded(9);
   const acts = [];
   if (id === 'tug') for (let at = 100; at < env.duration - 200; at += 160) acts.push([at, () => game.down(180, 430)]);
+  if (id === 'curling') for (let at = 100; at < env.duration * 0.45; at += 40) acts.push([at, () => { game.down(100, 300); game.move(150, 300); game.up(); }]);
   if (id === 'shovel') for (let at = 300; at < env.duration - 200; at += 330) acts.push([at, () => { game.down(180, 400); game.move(twist ? 260 : 180, 300); game.up(); }]);
   if (id === 'fight') for (let at = 500; at < env.duration - 200; at += 260) { const spot = [64 + Math.floor(r() * 3) * 116, r() < 0.5 ? 172 : 344]; acts.push([at, () => game.down(...spot)]); }
   const events = [...acts.map(([at, fn]) => [at + delay, fn]), ...Array.from({ length: Math.floor(env.duration / frame) }, (_, i) => [i * frame, () => { game.update?.(now); game.draw(g, now); }])].sort((a, b) => a[0] - b[0]);
@@ -46,7 +51,9 @@ function play(id, seed, twist, { frame = 16, delay = 0, rivals = () => 0 }) {
 test('a slow phone gives the same result as a fast one', () => {
   for (const id of VERSUS) for (const twist of [false, true]) for (let seed = 1; seed <= 20; seed++) {
     const fast = play(id, seed, twist, { frame: 8 });
-    assert.equal(play(id, seed, twist, { frame: 66 }), fast, `${id}: 15 pictures a second instead of 120`);
+    const slow = play(id, seed, twist, { frame: 66 });
+    if (id === 'curling') assert.ok(fast > 0.3 && Math.abs(slow - fast) < 0.005, `${slow} ${fast}`); // the ham glides, so the last picture matters a hair
+    else assert.equal(slow, fast, `${id}: 15 pictures a second instead of 120`);
     if (id !== 'fight') assert.ok(Math.abs(play(id, seed, twist, { delay: 55 }) - fast) < 0.06);
   }
 });

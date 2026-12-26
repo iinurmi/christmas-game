@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRounds, livePoints, settleTeams, shuffleTeams, teamPoints } from '../src/logic.js';
-import { makeGame } from '../public/games.js';
+import { GAMES, buildRounds, livePoints, settleTeams, shuffleTeams, teamPoints } from '../src/logic.js';
+import { CURLING_AIM, closeness, makeGame } from '../public/games.js';
 import { drawPodium, podiumLength } from '../public/podium.js';
 import { FAST, sleep, startApp } from './helpers.js';
 
@@ -133,17 +133,17 @@ test('the podium shows team names', () => {
 });
 
 const TUG = { game: 'tug', times: 1, duration: 9000 };
-test('tug: only in team games, always there when chosen, and never with a best or lowest rule', () => {
+test('tug: only in team games, always there when it is the only one chosen, and never with a best or lowest rule', () => {
   for (let i = 0; i < 300; i++) {
     assert.ok(buildRounds().every((r) => r.game !== 'tug'));
     const rounds = buildRounds(Math.random, undefined, true);
     assert.equal(new Set(rounds.map((r) => r.game)).size, 10);
-    assert.equal(rounds.filter((r) => r.game === 'tug').length, 1);
-    assert.ok(!rounds.find((r) => r.game === 'tug').rule);
+    assert.ok(rounds.every((r) => r.game !== 'tug' || !r.rule));
   }
   for (const games of [['tug'], ['tug', 'drop'], ['tug', 'drop', 'roof']]) {
     const rounds = buildRounds(Math.random, games, true);
     assert.equal(rounds.length, 10);
+    assert.ok(rounds.some((r) => r.game === 'tug'));
     assert.ok(rounds.every((r) => r.game !== 'tug' || !r.rule));
   }
 });
@@ -250,4 +250,45 @@ test('teams can be renamed by their members and the host, and names stay with th
   assert.equal(play.teams[own].name, 'Ham Squad');
   assert.equal((await a.post('rename', { team: own, name: 'Late' })).status, 409, 'not during a game');
   await s.stop();
+});
+
+const CURL = { game: 'curling', times: 1, duration: 9000 };
+test('curling: the team closest to the target wins, and too far is as bad as too short', () => {
+  const { aim } = GAMES.curling;
+  assert.equal(CURLING_AIM, aim);
+  assert.deepEqual(livePoints(CURL, [aim, 1, 0]), [100, Math.round(70 * closeness(1)), 0]);
+  const [short, far] = livePoints(CURL, [aim - 0.1, aim + 0.1, aim].slice(0, 3));
+  assert.equal(short, far);
+  for (let x = 0; x <= 1; x += 0.01) assert.equal(livePoints(CURL, [x, aim])[0], closeness(x) === 1 ? 100 : Math.round(70 * closeness(x)), 'phones and server agree');
+  assert.deepEqual(livePoints(CURL, [0, 0]), [0, 0]);
+});
+/** Rubs `perSecond` units until `until` ms, and lets the ham glide. */
+function curl(twist, perSecond, until, rival = 0.3) {
+  let now = 0;
+  const duration = twist ? 7600 : 9000;
+  const game = makeGame('curling', {
+    seed: 5, twist, speed: 1, duration, color: '#fff', sfx() {}, good() {}, progress() {}, finish() {}, oops() {}, time: () => now,
+    teams: () => [{ name: 'Rival', color: '#000', mine: false, members: [{ pull: rival, color: '#000' }] }, { name: 'Mine', color: '#fff', mine: true, members: [{ me: true, pull: 0, color: '#fff' }] }],
+  });
+  game.down(100, 300);
+  let atStop = 0;
+  let x = 100;
+  for (; now <= duration; now += 16) {
+    if (now < until) { x = x === 100 ? 100 + perSecond * 0.016 : 100; game.move(x, 300); }
+    if (now < until) atStop = game.quality();
+    game.update(now);
+  }
+  return { quality: game.quality(), atStop, won: game.won() };
+}
+test('curling: the ham glides on after the last rub, further on slippery ice, and rubbing all the time goes too far', () => {
+  for (const twist of [false, true]) {
+    const all = curl(twist, 2200, 99999);
+    assert.ok(all.quality > 0.85, `${all.quality}`);
+    assert.equal(curl(twist, 2200, 99999, 0.6).won, false);
+  }
+  const [easy, hard] = [false, true].map((twist) => curl(twist, 1500, 3000));
+  assert.ok(easy.quality > easy.atStop + 0.08, JSON.stringify(easy));
+  assert.ok(hard.quality - hard.atStop > easy.quality - easy.atStop);
+  assert.equal(curl(false, 1500, 3700).won, true);
+  assert.equal(curl(false, 0, 0).quality, 0);
 });
