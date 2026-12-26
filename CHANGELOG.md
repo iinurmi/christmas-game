@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Steady Pour scores by the line:** the closer you stop to the line, the more points, and going over it gives the fewest. The easier version now keeps the line visible while you pour.
 - **Steady Pour shows the target first:** each cup starts as see-through glass with the right amount of wine marked in it. It turns solid when you start pouring, and the line in the harder version hides too, so you pour blind.
 - **Timber!**, a new challenge: rub to saw down Christmas trees and lift your finger in time. If a tree falls on you, you still get some points, and the next tree gives a new chance.
 - **Special Delivery**, a new challenge: Santa flies over the children. Drop presents to the nice ones and twigs to the naughty ones, and aim a little ahead. In the harder version he gets faster and faster.
