@@ -3,6 +3,7 @@
 ## Unreleased
 - **Team mode:** the host picks "Teams of 2" or "Teams of 3" in the lobby (at least 4 players, bots count). Everyone gets a team automatically and can tap "Join" to change, and the host can shuffle. A team dresses in its own colour and gets the average of its players' points, so a team of 3 has no advantage over a team of 2. In two rounds only the team's best score counts, and in two others only the lowest. The podium shows the teams, and the personal awards stay.
 - **Change teams or bots:** after a game, the host can go back to the lobby with everyone still in the room.
+- **Steady Pour scores by the line:** the closer you stop to the line, the more points, and going over it gives the fewest. The easier version now keeps the line visible while you pour.
 - **Steady Pour shows the target first:** each cup starts as see-through glass with the right amount of wine marked in it. It turns solid when you start pouring, and the line in the harder version hides too, so you pour blind.
 - **Timber!**, a new challenge: rub to saw down Christmas trees and lift your finger in time. If a tree falls on you, you still get some points, and the next tree gives a new chance.
 - **Special Delivery**, a new challenge: Santa flies over the children. Drop presents to the nice ones and twigs to the naughty ones, and aim a little ahead. In the harder version he gets faster and faster.

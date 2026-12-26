@@ -564,6 +564,8 @@ test('wine: stopping in time fills all three cups, and pouring too much or too l
     assert.ok(s.t + 1500 < s.env.duration, `${s.t} leaves no time to react`);
     assert.ok(pour(best.map((ms) => ms * 1.5)).game.quality() < 0.4);
     assert.ok(pour(best.map((ms) => ms * 0.4)).game.quality() < 0.4);
+    const [near, far, over] = [0.85, 0.6, 1.12].map((part) => pour(best.map((ms) => ms * part)).game.quality());
+    assert.ok(near < 1 && near > far && far > over && over > 0, `closer is better and going over is worst: ${near} ${far} ${over}`);
   }
 });
 
