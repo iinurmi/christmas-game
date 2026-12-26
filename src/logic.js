@@ -54,7 +54,7 @@ export const GAMES = {
   tug: { ms: 9500, minMs: 3000, teams: true },
   curling: { ms: 9500, minMs: 3000, teams: true, aim: 0.65 }, // aim: where the target is. Keep CURLING_AIM in public/games.js the same.
   fight: { ms: 9500, minMs: 3500, teams: true },
-  shovel: { ms: 9000, minMs: 3500, teams: true },
+  shovel: { ms: 9000, minMs: 3500, teams: true, yards: true }, // yards: players throw snow at each other. See yardStrengths.
   flight: { ms: 9000, minMs: 3500 }, // over when the last missile has hit or burst
 };
 
@@ -169,6 +169,33 @@ export function teamPoints(rule, points) {
   return Math.round(points.reduce((a, b) => a + b, 0) / points.length);
 }
 
+/** How much of the snow a player shovelled went to each rival team, as shares like `quality`. Nobody can throw more than they shovelled. */
+export function checkThrown(thrown, quality, rivals) {
+  if (thrown === undefined) return {};
+  if (typeof thrown !== 'object' || thrown === null || Array.isArray(thrown)) throw bad('invalid throws');
+  const out = {};
+  let sum = 0;
+  for (const [id, share] of Object.entries(thrown)) {
+    if (!rivals.some((x) => String(x) === id) || typeof share !== 'number' || !(share >= 0 && share <= 1)) throw bad('invalid throws');
+    out[id] = share;
+    sum += share;
+  }
+  if (sum > quality + 0.001) throw bad('invalid throws');
+  return out;
+}
+
+/** How clean each yard is (0-1), from teams as { id, work, thrown }: averages of what the members shovelled and threw at each team.
+ * A yard has the team's own snow that is left, and half of what the others threw in, shared by the number of rivals:
+ * so even if everybody picks the same team, good shovelling still helps. A team that does nothing gets 0.
+ * Keep the same as `yardSnow` in public/games.js. */
+export function yardStrengths(teams) {
+  return teams.map((team) => {
+    if (!team.work) return 0;
+    const landed = teams.reduce((sum, x) => sum + (x === team ? 0 : x.thrown[team.id] ?? 0), 0) / Math.max(1, teams.length - 1);
+    return Math.round(100 * (1 - (1 - team.work + 0.5 * landed) / 1.5)) / 100;
+  });
+}
+
 /** Points for each team in a shared live challenge, from how hard each one pulled (0-1).
  * With an `aim`, the closest to it wins instead of the strongest. The winner gets everything, the others up to 70. */
 export function livePoints(round, strengths) {
@@ -224,9 +251,9 @@ export function botResult(round, skill, rand = Math.random) {
   const flop = rand() < 0.25 * (1 - skill);
   const raw = flop ? rand() * 0.25 : skill + (rand() - 0.5) * 0.5;
   const { pace, minMs, aim } = GAMES[round.game];
-  // Full marks in Tug of War are 14 taps a second, more than people manage. Elsewhere trying gives something, as for people.
+  // Full marks in Tug of War are 14 taps a second, and in Not My Snow 5 swipes: more than people manage. Elsewhere trying gives something, as for people.
   const quality = aim ? Math.min(1, Math.max(0.05, aim + (rand() - 0.5) * (1.3 - skill)))
-    : round.game === 'tug' ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : raw > 0.95 ? 1 : Math.max(0.2, raw);
+    : round.game === 'tug' ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : round.game === 'shovel' ? Math.max(0.15, raw) * 0.8 : raw > 0.95 ? 1 : Math.max(0.2, raw);
   const share = pace ? pace[1] - (pace[1] - pace[0]) * (skill * 0.6 + rand() * 0.35) : 0.9 + rand() * 0.1;
   const timeMs = Math.min(round.duration, Math.max(minMs, Math.round(round.duration * share)));
   return { quality, timeMs, oops: Math.floor(rand() * (1 - quality) * 6) };
