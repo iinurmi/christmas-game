@@ -527,17 +527,18 @@ function beginRound(key, me) {
     oops: () => { self.oops++; sfx('oops'); },
     progress(q) {
       const now = Date.now();
-      if (q === self.sent || now - self.sentAt < 300 || self.finished) return;
+      if (q === self.sent || self.sending || now - self.sentAt < 300 || self.finished) return;
       self.sent = q;
       self.sentAt = now;
-      send('progress', { round: r.index, game: state.gameNo, progress: q }).catch(() => {});
+      self.sending = true; // one at a time, so on a slow connection they can't pile up or arrive in the wrong order
+      send('progress', { round: r.index, game: state.gameNo, progress: q }, AbortSignal.timeout(2000)).catch(() => {}).finally(() => { self.sending = false; });
     },
     finish: () => { self.pending = true; },
     // Everyone's live progress, for the challenges where teams play against each other.
     teams: () => (state?.teams ?? []).map((team) => ({
       name: team.name, color: COLORS[team.id], mine: team.id === me.team,
       members: membersOf(team).filter((p) => p.connected || p.done || p.id === me.id)
-        .map((p) => ({ me: p.id === me.id, color: COLORS[p.color], character: p.character, pull: p.progress })),
+        .map((p) => ({ me: p.id === me.id, name: p.name, color: COLORS[p.color], character: p.character, pull: p.progress })),
     })).filter((team) => team.members.length),
   };
   self.game = makeGame(r.game, env);
@@ -590,7 +591,7 @@ function finishRound(self, t) {
 async function sendResult(self, body) {
   while (round === self && seat && state.phase === 'play') {
     try {
-      return await send('result', body, AbortSignal.timeout(2500));
+      return await send('result', body, AbortSignal.timeout(1500));
     } catch (e) {
       if ([401, 404, 409].includes(e.status)) return; // already arrived, or the round or room is over
       await new Promise((r) => setTimeout(r, 400));
@@ -652,7 +653,7 @@ function drawRound(self, now) {
     g.fillStyle = r.times === 3 ? '#8f2f37' : r.bonus ? '#8a5a12' : ['#2b3a80', '#2a6a55', '#7a3158', '#355c7d'][r.index % 4];
     g.fillRect(0, 0, W, H);
     const card = cardText(r.game, r.twist, r.seenOther);
-    if (r.times > 1) text(g, `${r.times}× points`, W / 2, 40, 24, '#ffd84f');
+    if (r.times > 1 || info.teams) fitText(g, [r.times > 1 ? `${r.times}× points` : null, info.teams ? 'TEAM AGAINST TEAM' : null].filter(Boolean).join(' · '), W / 2, 40, 24, W - 30, '#ffd84f');
     if (r.rule) fitText(g, `TEAM: ${RULES[r.rule]}`, W / 2, 40, 24, W - 30, '#ffd84f');
     const pop = 1 + Math.max(0, (-t % 1000) / 1000 - 0.75) * 0.4; // a little beat on every second
     const picture = drawGuide(g, r.game, r.twist, 326, now);
@@ -696,6 +697,9 @@ function drawRound(self, now) {
   if (age < 250) return;
   const { quality } = self.finished;
   // Teams playing live win or lose together, and the last taps may still be on their way when the time is up.
+  // So wait a moment for them before saying who won.
+  const missing = state.players.some((p) => p.connected && !p.done && !p.waiting && p.id !== state.you);
+  if (game.won && self.won === undefined && missing && age < 1500) return;
   const good = game.won ? (self.won ??= game.won()) : quality >= 0.5;
   if (game.won && !self.cheered) { self.cheered = true; sfx(good ? 'win' : 'fail'); }
   g.fillStyle = good ? 'rgba(23,60,58,.86)' : 'rgba(58,26,48,.86)';
@@ -703,7 +707,7 @@ function drawRound(self, now) {
   const s = 1.7 * Math.min(1, (age - 250) / 160);
   elf(g, W / 2, 320, s, { color: self.color, mood: good ? 'happy' : 'sad', prop: good ? (quality === 1 || game.won ? 'stars' : null) : info.fail, t: now });
   fitText(g, good ? info.win : info.lose, W / 2, 92, 50, W - 30, good ? '#ffd84f' : '#ffb3ab', { outline: INK });
-  if (age > 1200 && state.players.some((p) => p.connected && !p.done && !p.waiting && p.id !== state.you)) text(g, 'Waiting for the others', W / 2, 470, 20, CREAM);
+  if (age > 1200 && missing) text(g, 'Waiting for the others', W / 2, 470, 20, CREAM);
 }
 
 function frame(now) {
