@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Christmas Traffic is harder:** the traffic comes about 20% faster, and in the harder version about twice as fast as before, so you have to react to one row at a time.
 - **Hardly anyone gets 0 points any more:** everyone who tries gets at least about 12 points in every challenge, except Tug of War, which has its own team points. Doing nothing still gives 0.
 - **Speed matters more:** in challenges you can finish early, being quick now gives up to 40 of the 100 points (was 20), and time spent only watching no longer counts. The fastest tenths of a second count the most: in Present Shuffle and Tree Memory, 0.1 seconds more on every tap costs about 5-9 points.
 - **Ham Guard:** the sooner you bonk a mouse, the more points. Hitting a kitten costs less.

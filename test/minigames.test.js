@@ -448,6 +448,23 @@ test('traffic: steering to the gap in time clears every wave, also on ice', () =
   }
 });
 
+test('traffic: a player who needs 0.45 seconds to react can still clear the fastest icy road', () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    const r = seeded(seed);
+    let free = 1;
+    const lanes = Array.from({ length: 7 }, () => { free = [0, 1, 2].filter((k) => k !== free)[Math.floor(r() * 2)]; r(); r(); r(); return free; });
+    const s = setup('traffic', seed, true);
+    const gap = (s.env.duration - 1950) / 6;
+    const steerAt = (i) => 1500 + i * gap - 900 / s.env.speed + 450; // the traffic comes into view, and 0.45 s later the player steers
+    for (let t = 0; t <= s.env.duration && !s.log.finished; t += 16) {
+      s.tick(t);
+      const seen = lanes.findLastIndex((_, i) => t >= steerAt(i));
+      if (seen >= 0) s.game.down([60, 180, 300][lanes[seen]], 0);
+    }
+    assert.equal(s.game.quality(), 1, `seed ${seed}`);
+  }
+});
+
 test('railway: every track can be repaired with a few taps, and then the train does its lap', () => {
   for (let seed = 1; seed <= 300; seed++) for (const twist of [false, true]) {
     const s = setup('railway', seed, twist);

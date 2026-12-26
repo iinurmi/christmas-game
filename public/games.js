@@ -195,7 +195,7 @@ export const INFO = {
   sprout: { title: 'Sprout Tennis', verb: 'WHACK!', line: 'the sprouts back', change: 'High throws!', fail: 'stars', win: 'Game, set, sprout!', lose: 'Eat your greens!' },
   hockey: { title: 'Gingerbread Hockey', verb: 'SHOOT!', line: 'swipe to score', change: 'Bigger goalie!', fail: 'snow', win: 'What a shot!', lose: 'Iced out!' },
   candy: { title: 'Candy Cruncher', verb: 'EAT!', line: 'tap tap tap', change: 'Bigger box!', fail: 'ribbon', win: 'Sugar rush!', lose: 'Tummy ache!' },
-  traffic: { title: 'Christmas Traffic', verb: 'DODGE!', line: 'the traffic', change: 'Icy road!', fail: 'snow', win: 'Home for Christmas!', lose: 'Honk honk!' },
+  traffic: { title: 'Christmas Traffic', verb: 'DODGE!', line: 'the traffic', change: 'Fast and icy!', fail: 'snow', win: 'Home for Christmas!', lose: 'Honk honk!' },
   railway: { title: "Tuomo Tonttu's Railway", verb: 'REPAIR!', line: "Tuomo Tonttu's railway", change: 'More switches!', fail: 'snow', win: 'All aboard!', lose: 'Off the rails!' },
   porridge: { title: "Elina-muori's Porridge", verb: 'ADD MILK!', line: 'for Elina-muori', change: 'The pot moves!', fail: 'snow', win: 'Creamy!', lose: 'Spilled milk!' },
   swap: { title: 'Present Shuffle', verb: 'FOLLOW!', line: 'the star', change: 'One more present!', fail: 'soot', win: 'Eagle eyes!', lose: 'Just coal!' },
@@ -1639,7 +1639,7 @@ function vehicle(g, kind, x, y, t) {
 function traffic(env, r) {
   const n = 7;
   const Y = 404;
-  const view = 1750 / env.speed; // how long before a crash the traffic can be seen
+  const view = (env.twist ? 900 : 1450) / env.speed; // how long before a crash the traffic can be seen: on ice only one wave at a time
   const first = 1500;
   const gap = (env.duration - 450 - first) / (n - 1);
   let free = 1; // the sleigh starts in the middle, so the first gap is somewhere else
