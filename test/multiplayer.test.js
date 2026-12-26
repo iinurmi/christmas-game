@@ -168,3 +168,26 @@ test('only the host can end a running game, and everyone goes back to the lobby'
   assert.equal(again.round.index, 0);
   await s.stop();
 });
+
+test('the same player in a second tab takes over, and the first is told why it closed', async () => {
+  const s = await startApp({ rooms: FAST });
+  const a = await s.player('Aino');
+  const first = a.states.length;
+  const res = await fetch(`${s.base}/api/rooms/${a.code}/events`, { headers: { 'X-Player-Token': a.token } });
+  assert.equal(res.status, 200);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  const { value } = await reader.read();
+  assert.match(value, /"type":"(faces|state)"/, 'the new tab gets the room');
+  for (let i = 0; i < 50 && !a.states.slice(first).some((m) => m.type === 'replaced'); i++) await sleep(10);
+  assert.ok(a.states.slice(first).some((m) => m.type === 'replaced'), 'the old tab hears it was replaced, so it does not reconnect and take the seat back');
+  await reader.cancel();
+  await s.stop();
+});
+
+test('the live connection says hello often, so a phone notices a dead one within seconds', async () => {
+  const { HEARTBEAT_MS } = await import('../src/app.js');
+  const src = await import('node:fs').then((fs) => fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'));
+  const watchdog = Number(src.match(/abort\.abort\(\), (\d+)\); \/\/ the server says hello/)[1]);
+  assert.ok(HEARTBEAT_MS <= 5000, 'hello at least every 5 s');
+  assert.ok(watchdog >= 2 * HEARTBEAT_MS && watchdog <= 15000, `the phone waits ${watchdog} ms: long enough to miss one hello, short enough not to lose a round`);
+});

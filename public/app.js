@@ -75,15 +75,22 @@ function dropSeat(message) {
   if (message) notice(message);
 }
 
+let live = null; // the open live connection, so it can be dropped and opened again
+let heardAt = 0; // when the server last said anything, even just hello
+let hurry = false; // the next try starts at once
 async function connect() {
   const mine = ++connection;
+  hurry = false;
   let wait = 500;
   while (mine === connection) {
     const abort = new AbortController();
+    live = abort;
     let watchdog;
+    let replaced = false;
     const alive = () => {
+      heardAt = Date.now();
       clearTimeout(watchdog);
-      watchdog = setTimeout(() => abort.abort(), 35000); // the server says hello every 15 s
+      watchdog = setTimeout(() => abort.abort(), 12000); // the server says hello every 5 s
     };
     try {
       alive();
@@ -104,15 +111,58 @@ async function connect() {
         buffer += value;
         const parts = buffer.split('\n\n');
         buffer = parts.pop();
-        for (const part of parts) if (part.startsWith('data: ')) receive(JSON.parse(part.slice(6)));
+        for (const part of parts) {
+          if (!part.startsWith('data: ')) continue;
+          const msg = JSON.parse(part.slice(6));
+          if (msg.type === 'replaced') replaced = true;
+          else receive(msg);
+        }
       }
     } catch { /* try again below */ }
     clearTimeout(watchdog);
     if (mine !== connection) return;
+    if (replaced) return elsewhere();
     notice('Reconnecting…', 1500);
+    if (hurry) {
+      hurry = false;
+      continue;
+    }
     await new Promise((r) => setTimeout(r, wait));
     wait = Math.min(5000, wait * 2);
   }
+}
+/** Drop the live connection and open a new one at once. */
+function reconnect() {
+  if (!seat || !live) return;
+  hurry = true;
+  live.abort();
+}
+// A connection can die without a word: Wi-Fi hiccups, the phone switches network or comes back from the lock screen.
+// Each state says by when the next one is due, so a phone that hears nothing by then reconnects at once instead of waiting.
+let chased = null;
+setInterval(() => {
+  if (!state || chased === state || document.hidden || !['play', 'scores'].includes(state.phase)) return;
+  const due = state.endsAt + (state.phase === 'play' ? 6000 : 2500); // the server moves on by endsAt + its grace time
+  if (state.now < state.endsAt && serverNow() > due) {
+    chased = state; // once per state, so a slow reconnect isn't cut short
+    reconnect();
+  }
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - heardAt > 7000) reconnect(); });
+addEventListener('online', reconnect);
+/** The same seat opened in another tab or window took over: stop here instead of taking it back and forth. */
+function elsewhere() {
+  live = null;
+  state = null;
+  round = null;
+  podium = null;
+  picker = null;
+  renaming = null;
+  setMusic(false);
+  showEnd();
+  show('', h('h2', {}, 'Playing in another tab'),
+    h('p', { class: 'lead' }, 'This room opened in another tab or window, so this one stopped.'),
+    h('div', { class: 'stack' }, h('button', { type: 'button', class: 'main', onclick: () => { show('', h('p', { class: 'lead' }, 'Connecting…')); connect(); } }, 'Play here')));
 }
 
 function receive(msg) {
@@ -299,7 +349,7 @@ function elfCanvas(size, opts, cls = 'elf') {
   const dpr = Math.min(3, devicePixelRatio || 1);
   c.width = c.height = size * dpr;
   c.style.width = c.style.height = `${size}px`;
-  elves.add({ c, opts, scale: (size * dpr) / 170 });
+  elves.add({ c, opts, scale: (size * dpr) / 170, born: performance.now() });
   return c;
 }
 function trophyCanvas(place, size) {
@@ -312,7 +362,8 @@ function trophyCanvas(place, size) {
 }
 function animateElves(t) {
   for (const e of elves) {
-    if (!e.c.isConnected) { if (e.seen) elves.delete(e); continue; }
+    // Gone from the page: forget it. One replaced before it was ever shown (two updates in one frame, or while the phone was locked) too.
+    if (!e.c.isConnected) { if (e.seen || t - e.born > 2000) elves.delete(e); continue; }
     e.seen = true;
     const g = e.c.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0);

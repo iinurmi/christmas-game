@@ -307,7 +307,7 @@ export function createRooms(options = {}) {
 
   /** Attach a live connection. Returns a function to call when it drops. */
   function connect({ room, player }, send, close) {
-    player.close?.(); // the same player in a new tab replaces the old connection
+    player.close?.('replaced'); // the same player in a new tab replaces the old connection, which is told so and stops
     clearTimeout(player.goneTimer);
     player.send = send;
     player.close = close;
