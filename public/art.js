@@ -89,6 +89,11 @@ export const CHARACTERS = [
 let myCharacter = null;
 /** Elves drawn without a character (all of them in the minigames) look like this player's. */
 export function setMyCharacter(c) { myCharacter = c; }
+let myFace = null;
+/** The same for this player's photo: an Image, or null for the drawn face. */
+export function setMyFace(img) { myFace = img; }
+/** A photo is drawn only once it has loaded. Until then the elf keeps its drawn face. */
+const ready = (img) => Boolean(img && (img.getContext ? img.width : img.complete && img.naturalWidth)); // a canvas is ready at once
 
 function zigzagCap(g, color) {
   poly(g, [[-31, -22], [-24, -52], [-6, -46], [-12, -76], [8, -66], [22, -92], [24, -52], [31, -22]], color);
@@ -166,8 +171,8 @@ const HATS = {
     line(g, [[8, -36], [14, -31], [20, -36]], INK, 3);
   },
 };
-/** Drawn on top of the face. `hand` is the height of the mittens. */
-const EXTRAS = {
+/** Drawn on top of the face, so they are left out when a photo is the face. */
+const FACE_PARTS = {
   0(g) {
     const wax = '#5a3320';
     for (const d of [-1, 1]) {
@@ -209,17 +214,24 @@ const EXTRAS = {
   7(g) { // the carrot
     poly(g, [[-3, -7], [-3, 3], [38, 3]], '#f08a2e');
     line(g, [[8, -3], [8, 1]], '#c2641a', 2);
-    for (const y of [20, 32]) circle(g, 0, y, 3.5, INK);
   },
-  8(g, hand) { // red cheeks and a birch whisk
+  8(g) { // red cheeks
     circle(g, -15, 2, 5, 'rgba(232,72,60,.6)');
     circle(g, 15, 2, 5, 'rgba(232,72,60,.6)');
+  },
+  9(g) { // eye bags
+    line(g, [[-14, 0], [-7, 0]], '#b07a8c', 3);
+    line(g, [[7, 0], [14, 0]], '#b07a8c', 3);
+  },
+};
+/** The rest of the outfit, drawn after FACE_PARTS. `hand` is the height of the mittens. */
+const OUTFIT = {
+  7(g, hand, t, photo) { for (const y of photo ? [37] : [20, 32]) circle(g, 0, y, 3.5, INK); }, // coal buttons, below a photo
+  8(g, hand) { // a birch whisk
     line(g, [[48, hand + 4], [54, hand - 16]], '#8a5a34', 5);
     for (const [x, y] of [[46, -20], [62, -18], [50, -30], [64, -30], [56, -38]]) circle(g, x, hand + y, 8, y % 4 ? '#3f9a4c' : '#57b463');
   },
-  9(g, hand) { // eye bags and coffee
-    line(g, [[-14, 0], [-7, 0]], '#b07a8c', 3);
-    line(g, [[7, 0], [14, 0]], '#b07a8c', 3);
+  9(g, hand) { // coffee
     line(g, [[60, hand - 12], [68, hand - 9], [60, hand - 2]], '#fff', 4);
     box(g, 38, hand - 20, 23, 25, 4, '#fff');
     box(g, 40, hand - 19, 19, 6, 3, '#5a3320');
@@ -241,33 +253,89 @@ export function bigHat(g, color, t, character = myCharacter) {
   HATS[character](g, color, t);
   g.restore();
 }
-/** Where the EXTRAS go on that face: [x, y, scale, mitten height]. Parts that don't fit are placed off the screen. */
+/** Where FACE_PARTS (F) and OUTFIT (O) go on that face: [which, x, y, scale, mitten height]. Parts that don't fit are left out. */
+const F = FACE_PARTS;
+const O = OUTFIT;
 const BIG = {
-  0: [[180, 237, 2.8]],
-  1: [[180, 275, 3]],
-  2: [[180, 231, 2.4]],
-  3: [[180, 220, 3]],
-  4: [[180, 219, 3.17]],
-  5: [[180, 219, 3.17]],
-  6: [[180, 253, 3.3]],
-  7: [[180, 231, 2.6]],
-  8: [[-62, 152, 2, 0]], // just the whisk
-  9: [[180, 230, 3.6, 999], [-44, 158, 1.5, 0]], // eye bags, then the coffee
+  0: [[F, 180, 237, 2.8]],
+  1: [[F, 180, 275, 3]],
+  2: [[F, 180, 231, 2.4]],
+  3: [[F, 180, 220, 3]],
+  4: [[F, 180, 219, 3.17]],
+  5: [[F, 180, 219, 3.17]],
+  6: [[F, 180, 253, 3.3]],
+  7: [[F, 180, 231, 2.6]], // the carrot, not the buttons
+  8: [[O, -62, 152, 2, 0]], // just the whisk
+  9: [[F, 180, 230, 3.6], [O, -44, 158, 1.5, 0]], // eye bags, then the coffee
 };
-/** `sugar` goes from 0 to 1. Draw this before the mouth. */
-export function bigExtras(g, t, sugar, character = myCharacter) {
-  for (const [x, y, s, hand = 0] of BIG[character] || []) {
+/** `sugar` goes from 0 to 1. Draw this before the mouth. With a photo as the face, only the OUTFIT parts are drawn. */
+export function bigExtras(g, t, sugar, character = myCharacter, face = myFace) {
+  for (const [parts, x, y, s, hand = 0] of BIG[character] || []) {
+    if (parts === F && ready(face)) continue;
     g.save();
-    if (character === 7) { g.beginPath(); g.rect(0, 0, W, 262); g.clip(); } // the carrot, not the buttons
     g.translate(x, y + (character === 5 ? sugar * 34 : 0)); // so much sugar that the dark glasses slip
     g.scale(s, s);
-    EXTRAS[character](g, hand, t);
+    parts[character](g, hand, t);
     g.restore();
   }
 }
+/** Candy Cruncher's close-up with this player's photo as the face, under the hat. Draws nothing and returns false without one. */
+export function bigFace(g, x, y, r, t, sugar, chew, face = myFace) {
+  if (!ready(face)) return false;
+  const shake = sugar > 0.5 ? Math.sin(t / 22) * 4 * sugar : 0; // a sugar rush
+  g.save();
+  g.translate(x + shake, y);
+  g.scale(1 + chew * 0.03, 1 - chew * 0.05); // every bite squashes the face a little
+  g.save();
+  circle(g, 0, 0, r);
+  g.clip();
+  g.drawImage(face, -r, -r, r * 2, r * 2);
+  for (const d of [-1, 1]) circle(g, d * r * 0.55, r * 0.3, r * 0.26, `rgba(238,120,110,${(sugar * 0.45).toFixed(2)})`); // sugar goes to the cheeks
+  g.restore();
+  circle(g, 0, 0, r);
+  g.strokeStyle = INK;
+  g.lineWidth = 5;
+  g.stroke();
+  g.restore();
+  return true;
+}
+
+/** A falling tear, so a sad photo face still reads as sad. */
+function tear(g, x, y, r) {
+  for (const [q, fill] of [[r + 1.6, INK], [r, '#8fd6ff']]) {
+    poly(g, [[x, y - q * 2.1], [x - q * 0.92, y - q * 0.4], [x + q * 0.92, y - q * 0.4]], fill);
+    circle(g, x, y, q, fill);
+  }
+  circle(g, x - r * 0.35, y - r * 0.3, r * 0.3, '#fff');
+}
+/** Where the photo sits on the elf: on most of the body, so faces are easy to tell apart even on small elves. The hat covers its top edge. */
+const FACE_Y = -5;
+const FACE_R = 29;
+/** '#e4504a' with alpha 0.3 is 'rgba(228,80,74,0.3)'. */
+const fade = (hex, alpha) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',')},${alpha})`;
+/** The photo melts into the body at its edge, with no hard circle or outline around it. */
+function photoFace(g, img, color, mood, prop, t) {
+  g.save();
+  circle(g, 0, FACE_Y, FACE_R);
+  g.clip();
+  g.drawImage(img, -FACE_R, FACE_Y - FACE_R, FACE_R * 2, FACE_R * 2);
+  const tint = prop === 'soot' ? 'rgba(40,36,48,.55)' : mood === 'sad' ? 'rgba(70,110,220,.3)' : null;
+  if (tint) { g.fillStyle = tint; g.fillRect(-FACE_R, FACE_Y - FACE_R, FACE_R * 2, FACE_R * 2); }
+  g.restore();
+  const edge = g.createRadialGradient(0, FACE_Y, FACE_R * 0.6, 0, FACE_Y, FACE_R + 0.5);
+  edge.addColorStop(0, fade(color, 0));
+  edge.addColorStop(0.55, fade(color, 0.35));
+  edge.addColorStop(1, fade(color, 1));
+  circle(g, 0, FACE_Y, FACE_R + 0.5, edge);
+  if (mood === 'sad') for (const d of [-1, 1]) tear(g, d * FACE_R * 0.55, FACE_Y + FACE_R * (0.23 + ((t / 900 + (d + 1) / 4) % 1) * 0.55), FACE_R * 0.23);
+}
 
 /** The tonttu: a bean-shaped elf with one tooth and enormous mittens, dressed as one of the CHARACTERS. */
-export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null, t = 0, character = myCharacter, look = null } = {}) {
+export function elf(g, x, y, s, opts = {}) {
+  const { color = COLORS[0], mood = 'happy', prop = null, t = 0, character = myCharacter, look = null } = opts;
+  // An elf drawn without a character is this player's, and wears this player's photo. One with its own character wears only the photo it is given.
+  const face = 'face' in opts ? opts.face : opts.character === undefined ? myFace : null;
+  const photo = !look && ready(face) ? face : null; // a funny face (`look`) shows on the drawn face, never hidden by a photo
   g.save();
   g.translate(x, y);
   g.scale(s, s);
@@ -287,27 +355,36 @@ export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null
   circle(g, 38, up + 3, 6, CREAM);
   // bean body with a face window
   box(g, -31, -34, 62, 78, 30, color);
-  box(g, -22, -24, 44, 36, 18, prop === 'soot' ? '#6d6670' : '#f7cda8');
-  (HATS[character] || zigzagCap)(g, color, t);
-  // face (`look` draws another one)
-  if (look) look(g);
-  else if (mood === 'happy') {
-    line(g, [[-14, -6], [-10, -11], [-6, -6]], INK, 3);
-    line(g, [[6, -6], [10, -11], [14, -6]], INK, 3);
-    g.beginPath();
-    g.arc(0, -1, 9, 0, Math.PI);
-    g.fillStyle = INK;
-    g.fill();
-    g.fillStyle = '#fff';
-    g.fillRect(-1, -1, 5, 5);
+  const hat = HATS[character] || zigzagCap;
+  if (photo) {
+    if (character === 6) FACE_PARTS[6](g, up, t); // the beard hangs out below the photo
+    if (character === 7) hat(g, color, t); // the snowy head goes behind the photo, with the bucket above it
+    photoFace(g, photo, color, mood, prop, t);
+    if (character !== 7) hat(g, color, t); // worn over the top of the photo, like a real hat
   } else {
-    circle(g, -10, -8, 5, '#fff');
-    circle(g, 10, -8, 5, '#fff');
-    circle(g, -10 + Math.sin(t / 90) * 2, -8, 2.3, INK);
-    circle(g, 10 - Math.sin(t / 90) * 2, -8, 2.3, INK);
-    line(g, [[-8, 5], [-3, 2], [3, 6], [8, 3]], INK, 3);
+    box(g, -22, -24, 44, 36, 18, prop === 'soot' ? '#6d6670' : '#f7cda8');
+    hat(g, color, t);
+    // face (`look` draws another one)
+    if (look) look(g);
+    else if (mood === 'happy') {
+      line(g, [[-14, -6], [-10, -11], [-6, -6]], INK, 3);
+      line(g, [[6, -6], [10, -11], [14, -6]], INK, 3);
+      g.beginPath();
+      g.arc(0, -1, 9, 0, Math.PI);
+      g.fillStyle = INK;
+      g.fill();
+      g.fillStyle = '#fff';
+      g.fillRect(-1, -1, 5, 5);
+    } else {
+      circle(g, -10, -8, 5, '#fff');
+      circle(g, 10, -8, 5, '#fff');
+      circle(g, -10 + Math.sin(t / 90) * 2, -8, 2.3, INK);
+      circle(g, 10 - Math.sin(t / 90) * 2, -8, 2.3, INK);
+      line(g, [[-8, 5], [-3, 2], [3, 6], [8, 3]], INK, 3);
+    }
+    FACE_PARTS[character]?.(g, up, t);
   }
-  EXTRAS[character]?.(g, up, t);
+  OUTFIT[character]?.(g, up, t, photo);
   // what went wrong
   if (prop === 'snow') {
     g.beginPath();

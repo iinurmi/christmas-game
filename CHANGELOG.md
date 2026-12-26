@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **Your face on your elf:** on the start screen under your nickname (or later in the lobby), tap "Add your face" to take a photo with the phone's camera and fit your face in the circle, while a small elf shows how it will look. Your elf then wears your face, its edges softly fading into the elf, big enough to spot on the smallest elves, in the lobby, scores, podium and minigames, and as the big face in Candy Cruncher, so friends spot each other at once. Only players in the same room see it. It is never saved, on the server or on the phone, and it is gone when you leave or the room closes. The host can remove anyone's photo.
+- **Easier testing on phones:** `npm run dev` now also opens the game to phones in the same Wi-Fi and prints the address to use. Opening it on the computer at localhost still works.
 - **Not My Snow: you choose who gets your snow.** Swipe towards a team's yard and the snow lands there. The cleanest yard wins: your own snow that is left, plus a part of what the others threw at you. A star shows whose yard is the cleanest. In the harder version umbrellas open over the yards and snow bounces off, instead of the arrows.
 - **4 new challenges** (35 in total):
   - **Family Photo**: tap once, when everybody looks good. Then you see the photo you took. In the harder version a cat walks past.

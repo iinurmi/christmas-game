@@ -1,6 +1,7 @@
 // Screens, the live connection and the minigame runner.
-import { CHARACTERS, COLORS, CREAM, H, INK, W, box, elf, fitText, poly, setMyCharacter, star, text, trophy } from './art.js';
+import { CHARACTERS, COLORS, CREAM, H, INK, W, box, elf, fitText, poly, setMyCharacter, setMyFace, star, text, trophy } from './art.js';
 import { isSoundOn, setMusic, setSound, setTempo, sfx, unlock } from './audio.js';
+import { chooseFace, closeFace } from './face.js';
 import { INFO, cardText, drawGuide, makeGame } from './games.js';
 import { drawPodium, podiumCues, podiumLength } from './podium.js';
 
@@ -52,6 +53,7 @@ function takeSeat(s, name) {
   localStorage.setItem('tr-seat', JSON.stringify(seat));
   history.replaceState(null, '', `?room=${s.code}`);
   connect();
+  sendStartFace();
 }
 function dropSeat(message) {
   connection++;
@@ -61,6 +63,10 @@ function dropSeat(message) {
   podium = null;
   picker = null;
   renaming = null;
+  faces.clear();
+  setMyFace(null);
+  startFace = null;
+  closeFace();
   sessionStorage.removeItem('tr-seat');
   localStorage.removeItem('tr-seat');
   setMusic(false);
@@ -87,6 +93,7 @@ async function connect() {
       if (!res.ok) throw new Error('busy');
       wait = 500;
       offset = Infinity;
+      faces.clear(); // the server sends all the photos again first
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = '';
       for (;;) {
@@ -114,16 +121,120 @@ function receive(msg) {
     if (p) { p.progress = msg.progress; p.thrown = msg.thrown; drawProgress(); }
     return;
   }
+  if (msg.type === 'faces') return takeFaces(msg.faces);
   // The fastest message seen so far gives the best estimate of the clock difference.
   offset = Math.min(offset, Date.now() - msg.now);
   const before = state;
   state = msg;
   setMyCharacter(msg.players.find((p) => p.id === msg.you)?.character ?? null);
+  dropOldFaces();
   applyMusic();
   render(before);
   showEnd();
   if (state.phase === 'lobby' && ['play', 'scores'].includes(before?.phase)) notice(isHost() ? 'Game ended' : 'The host ended the game');
 }
+
+// ---------- face photos ----------
+// The photos only live in memory: player id → Image. The elves are redrawn every frame, so a photo shows once it has loaded.
+const faces = new Map();
+const faceOf = (id) => faces.get(id) || null;
+function takeFaces(list) {
+  for (const [id, url] of Object.entries(list || {})) {
+    if (typeof url === 'string' && url.startsWith('data:image/jpeg;base64,')) {
+      const img = new Image();
+      img.src = url;
+      faces.set(id, img);
+    } else faces.delete(id);
+  }
+  if (state) setMyFace(faceOf(state.you));
+}
+/** Forgets the photos of players who left or removed theirs. */
+function dropOldFaces() {
+  for (const id of faces.keys()) {
+    const p = state.players.find((x) => x.id === id);
+    if (!p || p.face === 0) faces.delete(id);
+  }
+  setMyFace(faceOf(state.you));
+}
+
+// A photo is never saved on the phone. One taken on the start screen waits only in this variable, until you create or join a room.
+let startFace = null;
+localStorage.removeItem('tr-face'); // earlier versions remembered the photo: forget it
+sessionStorage.removeItem('tr-face-room');
+function sendStartFace() {
+  const face = startFace;
+  startFace = null;
+  if (face) send('face', { face }).catch((e) => notice(e.message));
+}
+async function addFace() {
+  const code = seat?.code;
+  let face;
+  try {
+    const me = state.players.find((p) => p.id === state.you);
+    face = await chooseFace(() => seat?.code === code && state?.phase === 'lobby', { color: COLORS[me.color], character: me.character });
+  } catch (e) {
+    return notice(e.message);
+  }
+  if (!face || seat?.code !== code) return;
+  try {
+    await send('face', { face });
+    takeFaces({ [state.you]: face });
+  } catch (e) {
+    notice(e.message);
+  }
+}
+async function removeFace() {
+  try {
+    await send('face', { face: null });
+    takeFaces({ [state.you]: null });
+  } catch (e) {
+    notice(e.message);
+  }
+}
+const PRIVACY = 'It is not saved anywhere and is gone when you leave.';
+/** Your own photo buttons, under the elves in the lobby. */
+const faceButtons = (me) => h('div', { class: 'faceset' },
+  me.face > 0 ? h('div', { class: 'row even' },
+    h('button', { type: 'button', class: 'quiet', onclick: addFace }, 'Change photo'),
+    h('button', { type: 'button', class: 'quiet', onclick: removeFace }, 'Remove photo'))
+    : h('button', { type: 'button', onclick: addFace }, 'Add your face'),
+  h('p', { class: 'fine' }, `Only players in this room see it. ${PRIVACY}`));
+/** The photo on the start screen. `looks` are the big elf's: it wears the photo, and so does a small one when the big one is hidden on short screens. */
+function startFaceButtons(looks) {
+  const set = h('div', { class: 'faceset' });
+  const take = async () => {
+    let face;
+    try {
+      face = await chooseFace(() => !seat, { color: looks.color, character: looks.character });
+    } catch (e) {
+      return notice(e.message);
+    }
+    if (!face || seat) return;
+    startFace = face;
+    fill();
+  };
+  const fill = () => {
+    let img = null;
+    if (startFace) {
+      img = new Image();
+      img.src = startFace;
+    }
+    looks.face = img;
+    set.replaceChildren(
+      img ? h('div', { class: 'row even' },
+        elfCanvas(56, { ...looks }, 'peek'),
+        h('button', { type: 'button', class: 'quiet', onclick: take }, 'Change photo'),
+        h('button', { type: 'button', class: 'quiet', onclick: () => { startFace = null; fill(); } }, 'Remove photo'))
+        : h('button', { type: 'button', onclick: take }, 'Add your face'),
+      h('p', { class: 'fine' }, `Only players in your room see it. ${PRIVACY}`));
+  };
+  fill();
+  return set;
+}
+/** The host can take down anyone's photo. */
+const hostRemovesFace = (p) => (isHost() && p.id !== state.you && p.face > 0
+  ? h('button', { type: 'button', class: 'quiet tiny', 'aria-label': `Remove ${p.name}'s photo`, onclick: () => act('face', { face: null, id: p.id }) }, 'Remove photo')
+  : null);
 
 // ---------- header ----------
 const isHost = () => state && state.host === state.you;
@@ -206,7 +317,8 @@ function animateElves(t) {
     const g = e.c.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, e.c.width, e.c.height);
-    elf(g, e.c.width / 2, 112 * e.scale, e.scale, { ...e.opts, t: t + (e.opts.shift || 0) });
+    const face = e.opts.who ? { face: faceOf(e.opts.who) } : {}; // looked up every frame, as photos come and go
+    elf(g, e.c.width / 2, 112 * e.scale, e.scale, { ...e.opts, ...face, t: t + (e.opts.shift || 0) });
   }
 }
 
@@ -243,17 +355,19 @@ function startScreen() {
   const join = h('div', { class: 'panel' },
     h('label', { for: 'code' }, 'Room code'),
     h('div', { class: 'row' }, code, h('button', { type: 'button', class: 'main', onclick: () => go('join') }, 'Join')));
+  const hero = { color: COLORS[0], character: Math.floor(Math.random() * CHARACTERS.length), face: null };
   show('',
-    elfCanvas(150, { color: COLORS[0], character: Math.floor(Math.random() * CHARACTERS.length) }, 'hero'),
+    elfCanvas(150, hero, 'hero'),
     h('h1', {}, 'Tonttu Rush'),
     h('p', { class: 'lead' }, 'Ten frantic Christmas jobs. One best elf.'),
     old && !seat ? h('div', { class: 'stack' }, h('button', { type: 'button', class: 'main', onclick: () => takeSeat(old, old.name) }, `Back to room ${old.code}`)) : null,
     h('label', { for: 'name' }, 'Nickname'), name,
+    startFaceButtons(hero),
     h('div', { class: 'stack choices' }, linked ? [join, create] : [create, join]));
   code.addEventListener('keydown', (e) => { if (e.key === 'Enter') go('join'); });
 }
 
-const looks = (p) => ({ color: COLORS[p.color], character: p.character });
+const looks = (p) => ({ color: COLORS[p.color], character: p.character, who: p.id });
 const label = (p) => [
   p.id === state.you ? 'you' : null, p.id === state.host ? 'host' : null, p.bot ? 'bot' : null, p.connected ? null : 'away',
 ].filter(Boolean).join(', ');
@@ -380,7 +494,7 @@ function teamList() {
       } }, 'Rename') : null,
       team.id === mine ? null : h('button', { type: 'button', class: 'quiet', 'aria-label': `Join ${team.name}`, onclick: () => act('team', { team: team.id }) }, 'Join')),
     h('div', { class: 'members' }, membersOf(team).map((p, i) => h('div', { class: p.connected ? '' : 'away' },
-      elfCanvas(56, { ...looks(p), shift: i * 90 }), p.name, h('small', {}, label(p))))))));
+      elfCanvas(56, { ...looks(p), shift: i * 90 }), p.name, h('small', {}, label(p)), hostRemovesFace(p)))))));
 }
 function teamName(team) {
   const el = h('strong', {}, team.name);
@@ -411,9 +525,10 @@ function lobby() {
         isHost() ? pickerButton() : null),
       isHost() ? teamSizes() : h('p', { class: 'lead' }, `Challenges: ${gamesText()}`),
       isHost() && state.teamSize ? h('div', { class: 'row even slim' }, h('button', { type: 'button', onclick: () => act('shuffle') }, 'Shuffle teams')) : null),
+    faceButtons(state.players.find((p) => p.id === state.you)),
     state.teamSize ? teamList() : h('ul', { class: crowded() ? 'elves crowd' : 'elves' }, state.players.map((p, i) => h('li', { class: p.connected ? '' : 'away' },
       elfCanvas(crowded() ? 60 : 92, { ...looks(p), shift: i * 90 }), p.name,
-      h('small', { class: 'character' }, CHARACTERS[p.character]), h('small', {}, label(p))))),
+      h('small', { class: 'character' }, CHARACTERS[p.character]), h('small', {}, label(p)), hostRemovesFace(p)))),
     h('div', { class: 'stack' }, leaveButton()),
     h('div', { class: 'bottom lobby' },
       few ? h('p', { class: 'lead' }, `Teams need at least ${MIN_TEAM_PLAYERS} players`) : uneven ? h('p', { class: 'lead' }, 'Uneven teams are evened out at the start') : null,
@@ -474,7 +589,7 @@ function runPodium(self, now) {
   // After the page was in the background, only the latest sound plays.
   const due = self.cues.filter((c) => c.at <= t).length;
   if (due > self.played) { self.played = due; sfx(self.cues[due - 1].sound); }
-  drawPodium(fitCanvas(self.stage, self.canvas), self.players, t, now);
+  drawPodium(fitCanvas(self.stage, self.canvas), self.players, t, now, faceOf);
 }
 
 const finalButtons = () => h('div', { class: 'stack' },
@@ -524,6 +639,7 @@ function render(before) {
   if (renaming !== null && !changed && state.phase === 'lobby' && state.teams.some((x) => x.id === renaming)) return; // the same while typing a name
   renaming = null;
   picker = null;
+  if (state.phase !== 'lobby') closeFace(); // the game has moved on
   if (podium && state.phase === 'final' && podium.gameNo === state.gameNo) return; // someone came or left: keep the show going
   podium = null;
   if (state.phase === 'play' && !me.waiting) {
@@ -581,7 +697,7 @@ function beginRound(key, me) {
     teams: () => (state?.teams ?? []).map((team) => ({
       id: team.id, name: team.name, color: COLORS[team.id], mine: team.id === me.team,
       members: membersOf(team).filter((p) => p.connected || p.done || p.id === me.id)
-        .map((p) => ({ me: p.id === me.id, name: p.name, color: COLORS[p.color], character: p.character, pull: p.progress, thrown: p.thrown })),
+        .map((p) => ({ me: p.id === me.id, name: p.name, color: COLORS[p.color], character: p.character, face: faceOf(p.id), pull: p.progress, thrown: p.thrown })),
     })).filter((team) => team.members.length),
   };
   self.game = makeGame(r.game, env);

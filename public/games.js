@@ -1,7 +1,7 @@
 // The minigames. Each one gets the same `seed` on every phone, so everybody plays the same layout.
 // A game object has: draw(g, t), quality() 0..1, and optionally update(t), down(x, y), move(x, y), up(x, y), key(dir).
 // It calls env.finish() when the player is done, env.oops() on a mistake and env.good() on a hit.
-import { W, H, COLORS, CREAM, INK, bigExtras, bigHat, box, circle, coal, elf, fitText, gift, line, mark, night, ornament, poly, room, santa, santaHat, star, text } from './art.js';
+import { W, H, COLORS, CREAM, INK, bigExtras, bigFace, bigHat, box, circle, coal, elf, fitText, gift, line, mark, night, ornament, poly, room, santa, santaHat, star, text } from './art.js';
 
 export function seeded(seed) {
   let a = seed >>> 0;
@@ -1583,19 +1583,22 @@ function candy(env) {
         circle(g, W / 2 + d * (58 + q * 22), y + 42 + chew * 4, 50 * fat, '#f7cda8');
         circle(g, W / 2 + d * (76 + q * 34), y + 44 + chew * 4, 19 * fat, `rgba(238,120,110,${0.35 + q * 0.4})`);
       }
+      const photo = bigFace(g, W / 2, y + 8, 100, t, q, chew); // the player's own face, if they added a photo
       bigHat(g, env.color, t);
       const wide = 21 + q * 8; // the eyes grow with the sugar
-      for (const d of [-1, 1]) {
+      if (!photo) for (const d of [-1, 1]) {
         circle(g, W / 2 + d * 38, y - 14, wide, '#fff');
         const shake = q > 0.5 ? Math.sin(t / 22 + d) * 4 * q : 0;
         circle(g, W / 2 + d * 38 + shake, y - 10, q > 0.7 ? 6 : 10, INK);
         circle(g, W / 2 + d * 38 + shake + 3, y - 13, 3, '#fff');
       }
-      circle(g, W / 2, y + 18, 11, '#ee9d80');
+      if (!photo) circle(g, W / 2, y + 18, 11, '#ee9d80');
       bigExtras(g, t, q);
       const my = y + 66;
-      box(g, W / 2 - 34, my - 11 - chew * 9, 68, 26 + chew * 20, 14, '#5c1f35');
-      box(g, W / 2 - 13, my - 13 - chew * 9, 26, 17, 4, '#fff'); // one proud tooth
+      if (!photo) {
+        box(g, W / 2 - 34, my - 11 - chew * 9, 68, 26 + chew * 20, 14, '#5c1f35');
+        box(g, W / 2 - 13, my - 13 - chew * 9, 26, 17, 4, '#fff'); // one proud tooth
+      }
       for (const c of crumbs) {
         const age = t - c.at;
         if (age < 600) circle(g, W / 2 + c.vx * age, my + 6 - age * 0.12 + age * age * 0.0006, 5, c.dark ? '#5a2f1c' : '#f6e3bd');
@@ -2777,7 +2780,7 @@ function pullSign(g, x, y, go, s = 1) {
     text(g, go ? 'PULL' : 'WAIT', 0, 1, 20, '#fff');
   });
 }
-/** env.teams() gives every team as { name, color, mine, members: [{ me, name, color, character, pull }] }, updated live.
+/** env.teams() gives every team as { name, color, mine, members: [{ me, name, color, character, face, pull }] }, updated live.
  * The team's strength is its average, so a bigger team has no advantage. */
 function tug(env, r) {
   const FULL = (env.duration / 1000) * 14; // taps nobody reaches: full strength
@@ -2866,7 +2869,7 @@ function tug(env, r) {
         const n = team.members.length;
         const mine = team.mine ? clamp(1 - (now - last) / 120) * 5 : 0;
         team.members.forEach((m, k) => elf(g, x + (k - (n - 1) / 2) * 34, y + (team.mine && m.me ? mine : 0), 0.5, {
-          color: m.color, character: m.character, mood: team.power > 0 && team.power === top ? 'happy' : 'sad', t: t + k * 130,
+          color: m.color, character: m.character, face: m.face ?? null, mood: team.power > 0 && team.power === top ? 'happy' : 'sad', t: t + k * 130,
         }));
         fitText(g, team.mine ? 'Your team' : team.name, x, y + 38, 18, 100, '#fff', { outline: INK });
       });
@@ -2928,7 +2931,7 @@ function powerBar(g, teams) {
   }
 }
 const crew = (g, team, x, y, s, t) => team.members.forEach((m, i) => {
-  elf(g, x + (i - (team.members.length - 1) / 2) * 78 * s, y, s, { color: team.color, character: m.character, mood: 'happy', t: t + i * 60 });
+  elf(g, x + (i - (team.members.length - 1) / 2) * 78 * s, y, s, { color: team.color, character: m.character, face: m.face ?? null, mood: 'happy', t: t + i * 60 });
 });
 
 function fight(env, r) {
@@ -2975,7 +2978,7 @@ function fight(env, r) {
           g.beginPath();
           g.rect(x - 62, y - 100, 124, 122);
           g.clip();
-          elf(g, x, y + (1 - rise) * 105, 0.72, { color: who.color, character: who.character, mood: p.hit === null ? 'happy' : 'sad', t: 0 });
+          elf(g, x, y + (1 - rise) * 105, 0.72, { color: who.color, character: who.character, face: who.face ?? null, mood: p.hit === null ? 'happy' : 'sad', t: 0 });
           if (p.hit !== null) for (let i = 0; i < 7; i++) circle(g, x + Math.cos(i * 0.9) * (6 + (t - p.hit) / 12), y - 12 + Math.sin(i * 0.9) * (6 + (t - p.hit) / 12), 8, '#fff');
           g.restore();
         }
@@ -3927,7 +3930,7 @@ function curling(env, r) {
         const n = team.members.length;
         const step = Math.min(34, (lane - 26) / n);
         team.members.forEach((m, j) => elf(g, x + (j - (n - 1) / 2) * step, 462, Math.min(0.42, step / 72), {
-          color: m.color, character: m.character, mood: closeness(team.power) === best && best > 0 ? 'happy' : 'sad', t: t + j * 130,
+          color: m.color, character: m.character, face: m.face ?? null, mood: closeness(team.power) === best && best > 0 ? 'happy' : 'sad', t: t + j * 130,
         }));
         fitText(g, team.mine ? 'Your team' : team.name, x, 497, 17, lane - 8, '#fff', { outline: INK });
       });

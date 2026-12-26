@@ -7,7 +7,7 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "dev": "node scripts/dev.js",
     "test": "node --test test/*.test.js",
     "bots": "node scripts/bots.js",
     "docker:test": "bash scripts/docker-smoke-test.sh"

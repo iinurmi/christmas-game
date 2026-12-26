@@ -52,6 +52,15 @@ test('bad requests are refused', async () => {
   await s.stop();
 });
 
+test('only the game\'s own address and the listed extra ones may act', async () => {
+  const s = await startApp({ rooms: FAST, extraOrigins: ['http://localhost:3200'] });
+  assert.equal((await s.post('', { name: 'X' }, null, { Origin: s.origin })).status, 200);
+  assert.equal((await s.post('', { name: 'X' }, null, { Origin: 'http://localhost:3200' })).status, 200);
+  assert.equal((await s.post('', { name: 'X' }, null, { Origin: 'http://localhost:3201' })).status, 403);
+  assert.equal((await s.post('', { name: 'X' }, null, { Origin: 'https://evil.example' })).status, 403);
+  await s.stop();
+});
+
 test('creating rooms and guessing codes are rate limited', async () => {
   const s = await startApp({ rooms: FAST, createMax: 2, joinMax: 2 });
   for (const want of [200, 200, 429]) assert.equal((await s.post('', { name: 'A' })).status, want);
@@ -82,7 +91,7 @@ test('works under a sub-path', async () => {
 });
 
 test('guardrails: no unsafe HTML, no root-absolute links, no packages', () => {
-  for (const f of ['app.js', 'games.js', 'podium.js', 'art.js', 'audio.js']) {
+  for (const f of ['app.js', 'games.js', 'podium.js', 'art.js', 'audio.js', 'face.js']) {
     const src = read(`public/${f}`);
     assert.doesNotMatch(src, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/, f);
     assert.doesNotMatch(src, /fetch\(\s*['"`]\//, f);
