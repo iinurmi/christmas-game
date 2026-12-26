@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Not My Snow: you choose who gets your snow.** Swipe towards a team's yard and the snow lands there. The cleanest yard wins: your own snow that is left, plus a part of what the others threw at you. A star shows whose yard is the cleanest. In the harder version umbrellas open over the yards and snow bounces off, instead of the arrows.
 - **4 new challenges** (35 in total):
   - **Family Photo**: tap once, when everybody looks good. Then you see the photo you took. In the harder version a cat walks past.
   - **Santa's Runny Nose**: sniff the drip up at the last moment. The later, the more points, but too late lands in the porridge. In the harder version there are two Santas.
@@ -9,7 +10,7 @@
 - **Lobby buttons stay put:** Add bot, Remove bot and Start are always at the bottom of the screen, and the other settings are above the players. The page no longer jumps to the top when someone joins, leaves or changes team.
 - **Christmas Traffic is harder:** the traffic comes about 20% faster, and in the harder version about twice as fast as before, so you have to react to one row at a time.
 - **Tug of War**, the first challenge where teams play against each other live: every team pulls its own rope, tied to one present, and tapping moves it on everyone's phone. The strongest team gets 100 points and the others up to 70. A team's strength is its average, so a team of 3 has no advantage. In the harder version you may only pull on green. It never comes up without teams.
-- **Snowball Fight** and **Not My Snow**, two more challenges where teams play against each other live (30 in total). In the fight, hit the other teams when they peek out, and spare your friends in the harder version. In Not My Snow, swipe to shovel your snow into the neighbours' yards. They score like Tug of War.
+- **Snowball Fight** and **Not My Snow**, two more challenges where teams play against each other live (30 in total). In the fight, hit the other teams when they peek out, and spare your friends in the harder version. In Not My Snow, swipe to shovel your snow into the neighbours' yards.
 - **Fairer on slow phones and connections:** when teams play live, only what each player did counts, never whose message arrived first. The game waits up to 3.5 seconds for a late result, and if it never comes, the last progress counts. The winner shows once everyone's result is in.
 - **Lost results are sent again sooner** (after 1.5 seconds instead of 2.5).
 - **Hardly anyone gets 0 points any more:** everyone who tries gets at least about 12 points in every challenge, except when teams play against each other live, which has its own team points. Doing nothing still gives 0.
