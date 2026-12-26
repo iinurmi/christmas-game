@@ -22,14 +22,33 @@ test('a game has 10 different challenges, one bonus in the middle, and a triple 
   assert.deepEqual([...bonusAt].sort(), [3, 4, 5, 6]);
 });
 
-test('scoring: 80 for quality, 20 for speed, multiplied in special rounds', () => {
+test('scoring: 60 for quality, 40 for speed, multiplied in special rounds', () => {
   const r = { game: 'wrap', duration: 8000, times: 1 };
   assert.equal(scoreResult(r, { quality: 1, timeMs: 0 }), 100);
-  assert.equal(scoreResult(r, { quality: 1, timeMs: 8000 }), 80);
-  assert.equal(scoreResult(r, { quality: 0.5, timeMs: 4000 }), 45);
+  assert.equal(scoreResult(r, { quality: 1, timeMs: 8000 }), 60);
+  assert.equal(scoreResult(r, { quality: 0.5, timeMs: 4000 }), 39);
   assert.equal(scoreResult({ ...r, times: 3 }, { quality: 1, timeMs: 0 }), 300);
   assert.equal(scoreResult(r, null), 0);
   assert.equal(scoreResult({ ...r, game: 'drop' }, { quality: 1, timeMs: 8000 }), 100, 'Present Drop lasts the whole round, so speed does not count');
+});
+
+test('where the answer is easy, tapping some tenths of a second faster gives clearly more points', () => {
+  for (const round of buildRounds(Math.random, ['tree', 'swap'])) {
+    const base = GAMES[round.game].pace[0] * round.duration;
+    const at = (ms) => scoreResult({ ...round, times: 1 }, { quality: 1, timeMs: base + ms });
+    assert.equal(at(0), 100);
+    // 100 ms slower on each of the 3 picks, and then 300 ms slower.
+    assert.ok(at(0) - at(300) >= 7, `${round.game} ${at(300)}`);
+    assert.ok(at(0) - at(900) >= 18, `${round.game} ${at(900)}`);
+    assert.ok(at(900) >= 60);
+  }
+});
+
+test('every pace is a sensible part of the round', () => {
+  for (const [id, { pace, minMs, ms }] of Object.entries(GAMES)) if (pace) {
+    assert.ok(pace[0] > 0 && pace[0] < pace[1] && pace[1] <= 1, id);
+    assert.ok(id === 'roof' || pace[0] * ms >= minMs, `${id}: full speed points must be possible`);
+  }
 });
 
 test('impossible results are rejected', () => {

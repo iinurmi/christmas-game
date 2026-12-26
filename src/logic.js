@@ -16,38 +16,40 @@ export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: they look 
 
 // ms: play time at normal speed. minMs: nobody can finish faster than this, so faster claims are rejected.
 // teams: only in team games, where the teams play one shared challenge live. See livePoints.
-// timed: finishing early earns up to 20 points. Otherwise all 100 points come from quality.
+// pace: finishing early earns up to 40 points. All of them at the first number and none from the second on, as shares of the
+// play time. The first is about where a quick player is done, so time that goes to watching does not even out the points.
+// Without a pace, all 100 points come from quality.
 export const GAMES = {
-  drop: { ms: 8000, minMs: 3000, timed: false },
-  roof: { ms: 7000, minMs: 0, timed: true },
-  list: { ms: 8000, minMs: 500, timed: true },
-  lights: { ms: 7000, minMs: 400, timed: true },
-  candles: { ms: 7000, minMs: 400, timed: true },
-  tree: { ms: 8500, minMs: 1200, timed: true },
-  globe: { ms: 6500, minMs: 500, timed: true },
-  wrap: { ms: 8000, minMs: 600, timed: true },
-  board: { ms: 8000, minMs: 3000, timed: false },
-  chute: { ms: 7000, minMs: 2500, timed: false },
-  shop: { ms: 10000, minMs: 500, timed: true },
-  deer: { ms: 8000, minMs: 3000, timed: false },
-  snowball: { ms: 9000, minMs: 1500, timed: true },
-  draw: { ms: 10500, minMs: 1500, timed: false },
-  brush: { ms: 8500, minMs: 500, timed: true },
-  ham: { ms: 8500, minMs: 2500, timed: false },
-  sprout: { ms: 8500, minMs: 3000, timed: false },
-  hockey: { ms: 9000, minMs: 1300, timed: true },
-  candy: { ms: 7000, minMs: 1300, timed: true },
-  traffic: { ms: 8500, minMs: 3000, timed: false },
-  railway: { ms: 10500, minMs: 1500, timed: true }, // includes the train's 1.3 second lap
-  porridge: { ms: 9000, minMs: 1300, timed: true },
-  swap: { ms: 10500, minMs: 4500, timed: true }, // most of it is watching three shuffles
-  pekoni: { ms: 8500, minMs: 1300, timed: true },
-  wine: { ms: 10000, minMs: 1800, timed: false },
-  saw: { ms: 10000, minMs: 1500, timed: true },
-  delivery: { ms: 9500, minMs: 3000, timed: false },
-  tug: { ms: 9500, minMs: 3000, timed: false, teams: true },
-  fight: { ms: 9500, minMs: 3500, timed: false, teams: true },
-  shovel: { ms: 9000, minMs: 3500, timed: false, teams: true },
+  drop: { ms: 8000, minMs: 3000 },
+  roof: { ms: 7000, minMs: 0, pace: [0.1, 1] },
+  list: { ms: 8000, minMs: 500, pace: [0.25, 0.8] },
+  lights: { ms: 7000, minMs: 400, pace: [0.2, 0.7] },
+  candles: { ms: 7000, minMs: 400, pace: [0.25, 0.75] },
+  tree: { ms: 8500, minMs: 1200, pace: [0.3, 0.65] },
+  globe: { ms: 6500, minMs: 500, pace: [0.3, 1] },
+  wrap: { ms: 8000, minMs: 600, pace: [0.3, 0.9] },
+  board: { ms: 8000, minMs: 3000 },
+  chute: { ms: 7000, minMs: 2500 },
+  shop: { ms: 10000, minMs: 500, pace: [0.25, 1] },
+  deer: { ms: 8000, minMs: 3000 },
+  snowball: { ms: 9000, minMs: 1500, pace: [0.25, 1] },
+  draw: { ms: 10500, minMs: 1500 },
+  brush: { ms: 8500, minMs: 500, pace: [0.35, 1] },
+  ham: { ms: 8500, minMs: 2500 },
+  sprout: { ms: 8500, minMs: 3000 },
+  hockey: { ms: 9000, minMs: 1300, pace: [0.25, 1] },
+  candy: { ms: 7000, minMs: 1300, pace: [0.4, 1] },
+  traffic: { ms: 8500, minMs: 3000 },
+  railway: { ms: 10500, minMs: 1500, pace: [0.35, 1] }, // includes the train's 1.3 second lap
+  porridge: { ms: 9000, minMs: 1300, pace: [0.4, 1] },
+  swap: { ms: 10500, minMs: 4500, pace: [0.78, 1] }, // most of it is watching three shuffles
+  pekoni: { ms: 8500, minMs: 1300, pace: [0.3, 1] },
+  wine: { ms: 10000, minMs: 1800 },
+  saw: { ms: 10000, minMs: 1500, pace: [0.3, 1] },
+  delivery: { ms: 9500, minMs: 3000 },
+  tug: { ms: 9500, minMs: 3000, teams: true },
+  fight: { ms: 9500, minMs: 3500, teams: true },
+  shovel: { ms: 9000, minMs: 3500, teams: true },
 };
 
 const cleanText = (input) => [...input.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 14).join('').trim();
@@ -141,11 +143,15 @@ export function checkResult(round, body, elapsedMs) {
   return { quality, timeMs: Math.min(timeMs, round.duration), oops: Math.min(99, Math.floor(oops)) };
 }
 
-/** 0-100 points: 80 for how well, 20 for how fast. Then multiplied in the bonus and last rounds. */
+/** 0-100 points: 60 for how well, 40 for how fast. Then multiplied in the bonus and last rounds. */
 export function scoreResult(round, r) {
   if (!r) return 0;
-  const speed = GAMES[round.game].timed ? 1 - r.timeMs / round.duration : r.quality;
-  const points = Math.round(80 * r.quality + 20 * r.quality * Math.max(0, speed));
+  const { pace } = GAMES[round.game];
+  if (!pace) return Math.round(100 * r.quality) * round.times;
+  const [quick, slow] = pace;
+  const speed = Math.min(1, Math.max(0, (slow - r.timeMs / round.duration) / (slow - quick)));
+  // Squared, because good players are only some tenths of a second apart: those must count the most.
+  const points = Math.round(r.quality * (60 + 40 * speed ** 2));
   return points * round.times;
 }
 
@@ -208,10 +214,10 @@ export const BOT_SKILLS = [0.45, 0.65, 0.85]; // rough average quality of a weak
 export function botResult(round, skill, rand = Math.random) {
   const flop = rand() < 0.25 * (1 - skill);
   const raw = flop ? rand() * 0.25 : skill + (rand() - 0.5) * 0.5;
-  const { timed, minMs } = GAMES[round.game];
-  // Full marks in Tug of War are 14 taps a second, more than people manage.
-  const quality = round.game === 'tug' ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : raw > 0.95 ? 1 : Math.max(0.05, raw);
-  const share = timed ? 0.95 - skill * 0.35 - rand() * 0.2 : 0.9 + rand() * 0.1;
+  const { pace, minMs } = GAMES[round.game];
+  // Full marks in Tug of War are 14 taps a second, more than people manage. Elsewhere trying gives something, as for people.
+  const quality = round.game === 'tug' ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : raw > 0.95 ? 1 : Math.max(0.2, raw);
+  const share = pace ? pace[1] - (pace[1] - pace[0]) * (skill * 0.6 + rand() * 0.35) : 0.9 + rand() * 0.1;
   const timeMs = Math.min(round.duration, Math.max(minMs, Math.round(round.duration * share)));
   return { quality, timeMs, oops: Math.floor(rand() * (1 - quality) * 6) };
 }
