@@ -8,7 +8,7 @@ A fast, original Christmas party game for 1 to 10 players. Everyone gets the sam
 npm run dev
 ```
 
-Open http://localhost:3200. To try multiplayer alone, create a room and tap **Add bot** in the lobby.
+Open http://localhost:3200. It also prints an address for phones in the same Wi-Fi (the first time, allow Node through the Mac firewall if it asks). Anyone in that network can open it, so for this computer only, use `HOST=127.0.0.1 npm run dev`. To try multiplayer alone, create a room and tap **Add bot** in the lobby.
 
 To test the live connections too, add pretend players that join over the network like real phones (use your room code):
 
@@ -20,7 +20,7 @@ The number is how many to add, up to 9.
 
 ## Play on phones in the same Wi-Fi
 
-Find your computer's address (Mac: `ipconfig getifaddr en0`), put it in place of `192.168.1.20`, and open the same address on the phones:
+`npm run dev` prints the address to open on the phones, such as http://192.168.1.20:3200. Without restarting on changes:
 
 ```bash
 HOST=0.0.0.0 BASE_URL=http://192.168.1.20:3200 npm start
@@ -29,5 +29,6 @@ HOST=0.0.0.0 BASE_URL=http://192.168.1.20:3200 npm start
 ## Good to know
 - With 4 or more players, bots included, the host can turn on teams of 2 or 3 in the lobby.
 - Rooms live in memory only. Nothing about players is stored, and restarting the server ends running games.
+- Players can add a photo of their face to their elf in the lobby. Only players in the same room see it, and it is gone when they leave or the room closes. See [docs/decisions/0002-face-photos.md](docs/decisions/0002-face-photos.md).
 - The host's phone plays the music. Others can turn it on at the top of the screen.
 - To put it on the server, see [docs/HOSTING.md](docs/HOSTING.md).

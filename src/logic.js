@@ -78,6 +78,27 @@ export function uniqueName(name, taken) {
 
 export const cleanCode = (input) => String(input ?? '').trim().toUpperCase();
 
+// A face photo: a small JPEG made on the phone (128 px), sent as a data URL.
+export const MAX_FACE_BYTES = 16 * 1024;
+const FACE_START = 'data:image/jpeg;base64,';
+const FACE_MAX_LENGTH = FACE_START.length + Math.ceil(MAX_FACE_BYTES / 3) * 4; // the longest base64 text a photo can have
+
+/** Checks a face photo. Returns the data URL, or null to remove the photo. Throws if it is not a small JPEG. */
+export function cleanFace(input) {
+  if (input === null) return null;
+  // The message never repeats the input: photos must not end up in errors or logs.
+  const fail = () => bad('That photo did not work');
+  // Length first, so a huge string is never decoded.
+  if (typeof input !== 'string' || input.length > FACE_MAX_LENGTH || !input.startsWith(FACE_START)) throw fail();
+  const text = input.slice(FACE_START.length);
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text) || text.length % 4) throw fail();
+  const bytes = Buffer.from(text, 'base64');
+  // Encoding the bytes again must give the same text: this rejects odd padding and leftover bits.
+  if (bytes.toString('base64') !== text) throw fail();
+  if (bytes.length > MAX_FACE_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw fail();
+  return input;
+}
+
 function shuffle(list, rand) {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {

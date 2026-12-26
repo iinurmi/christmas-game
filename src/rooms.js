@@ -1,7 +1,7 @@
 // Rooms live in memory only: a restart ends running games, and nothing about players is stored.
 import crypto from 'node:crypto';
 import {
-  BOT_NAMES, BOT_SKILLS, CODE_LETTERS, GAMES, HttpError, MAX_PLAYERS, MIN_TEAM_PLAYERS, TEAM_NAMES, TEAM_SIZES, bad, botResult, buildRounds, checkResult, cleanGames, cleanName, cleanTeamName, giveAwards, livePoints, playable, ranking,
+  BOT_NAMES, BOT_SKILLS, CODE_LETTERS, GAMES, HttpError, MAX_PLAYERS, MIN_TEAM_PLAYERS, TEAM_NAMES, TEAM_SIZES, bad, botResult, buildRounds, checkResult, cleanFace, cleanGames, cleanName, cleanTeamName, giveAwards, livePoints, playable, ranking,
   scoreResult, settleTeams, shuffleTeams, teamPoints, uniqueName,
 } from './logic.js';
 
@@ -48,7 +48,8 @@ export function createRooms(options = {}) {
       awards: room.phase === 'final' ? room.awards : null,
       players: room.players.map((p) => ({
         id: p.id, name: p.name, team: p.team, color: p.team ?? p.color, // a team dresses alike
-        character: p.character, score: p.score, wins: p.wins,
+        character: p.character, face: p.face ? p.faceNo : 0, // the photo itself comes in a 'faces' message
+        score: p.score, wins: p.wins,
         bot: p.bot, connected: p.bot || Boolean(p.send), waiting: p.waiting, done: Boolean(p.result), progress: p.progress,
         points: room.phase === 'scores' || room.phase === 'final' ? p.points : null,
       })),
@@ -229,7 +230,7 @@ export function createRooms(options = {}) {
     return {
       id: newId(6), bot: false, token: newId(24), name: uniqueName(name, room.players.map((p) => p.name)),
       color: Array.from({ length: MAX_PLAYERS }, (_, c) => c).find((c) => !used.includes(c)),
-      character: pickCharacter(room), team: null,
+      character: pickCharacter(room), team: null, face: null, faceNo: 0,
       joined: ++room.joins, waiting: room.phase === 'play' || room.phase === 'scores',
       score: 0, wins: 0, points: 0, progress: 0, result: null, send: null, close: null, goneTimer: null,
       stats: { oops: 0, fast: 0, perfect: 0, best: 0 }, seen: {}, seenOther: false,
@@ -255,7 +256,7 @@ export function createRooms(options = {}) {
     while (rooms.has(code));
     const room = {
       code, phase: 'lobby', players: [], host: null, games: Object.keys(GAMES), teamSize: 0, teams: [], teamNames: [...TEAM_NAMES], gameNo: 0, rounds: [], index: -1, startAt: 0, endsAt: 0,
-      awards: null, timer: null, botTimers: [], closing: false, joins: 0, touched: Date.now(),
+      awards: null, timer: null, botTimers: [], closing: false, joins: 0, faces: 0, touched: Date.now(),
     };
     rooms.set(code, room);
     const joined = addPlayer(room, name);
@@ -294,6 +295,8 @@ export function createRooms(options = {}) {
       const host = room.players.find((p) => p.id === room.host);
       if (!host) room.host = player.id;
     }
+    // Everyone's photos first, so the first state can already show the faces.
+    send({ type: 'faces', faces: Object.fromEntries(room.players.filter((p) => p.face).map((p) => [p.id, p.face])) });
     broadcast(room);
     return () => {
       if (player.send !== send) return; // already replaced
@@ -457,6 +460,24 @@ export function createRooms(options = {}) {
     closeIfAllDone(room);
   }
 
+  // ---------- face photos ----------
+  /** Sets or removes your own photo. The host can also remove anyone's photo, but never set one. Works in every phase. */
+  function setFace({ room, player }, body) {
+    let target = player;
+    if (body.id !== undefined && body.id !== null && body.id !== player.id) {
+      if (room.host !== player.id || body.face !== null) throw new HttpError(403, 'You can only change your own photo');
+      // Someone who already left took their photo along, so there is nothing left to do.
+      target = room.players.find((p) => p.id === body.id);
+      if (!target) return;
+    }
+    const face = cleanFace(body.face);
+    if (face === target.face) return;
+    target.face = face;
+    target.faceNo = face ? ++room.faces : 0; // a new number tells phones that the photo changed
+    for (const p of room.players) p.send?.({ type: 'faces', faces: { [target.id]: face } });
+    broadcast(room);
+  }
+
   const sweep = () => {
     const now = Date.now();
     for (const room of rooms.values()) {
@@ -470,7 +491,7 @@ export function createRooms(options = {}) {
 
   return {
     create, join, auth, connect, progress, result, sweep, start: requestStart, addbot: addBot, removebot: removeBot, games: setGames,
-    teams: setTeams, team: joinTeam, shuffle: shuffleRoom, rename: renameTeam, lobby: backToLobby, end: endGame,
+    teams: setTeams, team: joinTeam, shuffle: shuffleRoom, rename: renameTeam, lobby: backToLobby, end: endGame, face: setFace,
     leave: ({ room, player }) => remove(room, player),
     size: () => rooms.size,
     standings: (code) => ranking(get(code).players),
