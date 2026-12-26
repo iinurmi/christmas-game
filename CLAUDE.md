@@ -5,7 +5,7 @@ Tonttu Rush: a mobile-first Christmas party game of tiny minigames for 1-10 play
 It is an original game. Keep names, characters, art, minigames and music our own; never copy them from other games.
 
 ## Where things are
-- `src/logic.js`: rules (minigame list, round order, scoring, awards, limits on impossible results). `src/rooms.js`: rooms and round timing, in memory. `src/app.js`: HTTP, security headers, rate limits, live event stream.
+- `src/logic.js`: rules (minigame list, round order, scoring, awards, teams, limits on impossible results). `src/rooms.js`: rooms and round timing, in memory. `src/app.js`: HTTP, security headers, rate limits, live event stream.
 - `public/games.js`: the minigames. `public/podium.js`: the winners at the end. `public/art.js`: drawing. `public/audio.js`: music and sounds. `public/app.js`: screens, connection, minigame runner.
 - Node.js 24, **zero npm dependencies**, no build step.
 

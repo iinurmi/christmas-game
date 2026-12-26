@@ -28,15 +28,18 @@ const clamp = (v) => Math.max(0, Math.min(1, v));
 const spring = (v) => { const k = clamp(v) - 1; return 1 + 2.7 * k ** 3 + 1.7 * k ** 2; };
 const smooth = (v) => { const k = clamp(v); return k * k * (3 - 2 * k); };
 
-/** `players` is best first, and only the first three are used. `t` is ms since the start. */
+/** `players` is best first, and only the first three are used. A team is one entry with its `members`. `t` is ms since the start. */
 export function drawPodium(g, players, t, now) {
   const count = Math.min(3, players.length);
   const time = t + skipped(count);
   night(g, now, GROUND);
 
   for (const place of order(count)) {
-    const { x, tall, color } = PLACES[place];
-    box(g, x - 54, GROUND - tall, 108, tall + 8, [12, 12, 4, 4], color);
+    const { x, tall, color, elfAt } = PLACES[place];
+    const { members } = players[place - 1];
+    // A team's step gets the team colour only when the team appears, so it gives nothing away.
+    const fill = !members ? color : time >= elfAt && members.length ? COLORS[members[0].color] : '#6470ad';
+    box(g, x - 54, GROUND - tall, 108, tall + 8, [12, 12, 4, 4], fill);
     box(g, x - 58, GROUND - tall - 4, 116, 14, 7, CREAM);
   }
 
@@ -49,10 +52,12 @@ export function drawPodium(g, players, t, now) {
     heading = { word, name: here ? p.name : null, age: time - elfAt };
     if (here) {
       const up = spring((time - elfAt) / 450);
-      const s = size * Math.max(0.01, up);
-      elf(g, x, GROUND - tall - 4 - 51 * s, s, {
-        color: COLORS[p.color], character: p.character, t: now + place * 90, prop: place === 1 ? 'stars' : null,
-      });
+      const group = p.members ?? [p];
+      const s = size * Math.max(0.01, up) * [1, 1, 0.72, 0.6][Math.min(3, group.length)];
+      const gap = group.length > 1 ? 72 / (group.length - 1) : 0;
+      group.forEach((m, i) => elf(g, x + (i - (group.length - 1) / 2) * gap, GROUND - tall - 4 - 51 * s, s, {
+        color: COLORS[m.color], character: m.character, t: now + place * 90 + i * 130, prop: place === 1 ? 'stars' : null,
+      }));
       fitText(g, p.name, x, GROUND + 28, 20, 106, INK);
     }
     // Big in the middle first, then down onto the front of the step.

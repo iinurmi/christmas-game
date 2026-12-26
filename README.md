@@ -27,6 +27,7 @@ HOST=0.0.0.0 BASE_URL=http://192.168.1.20:3200 npm start
 ```
 
 ## Good to know
+- With 4 or more players, bots included, the host can turn on teams of 2 or 3 in the lobby.
 - Rooms live in memory only. Nothing about players is stored, and restarting the server ends running games.
 - The host's phone plays the music. Others can turn it on at the top of the screen.
 - To put it on the server, see [docs/HOSTING.md](docs/HOSTING.md).
