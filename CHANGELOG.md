@@ -15,6 +15,7 @@
 - **Team names:** tap "Rename" in the lobby to name your team, up to 14 letters. The host can rename any team. An empty name brings back the original, and names stay while the room is open.
 - **Shuffle teams** mixes the players so that as few as possible get the same teammates again.
 - **Change teams or bots:** after a game, the host can go back to the lobby with everyone still in the room.
+- **End a running game:** the host can hold the three dots next to the round number for a second and confirm. Everyone goes back to the lobby, and that game's points are lost. A quick tap only shows a hint, and the game never pauses.
 - **Steady Pour scores by the line:** the closer you stop to the line, the more points, and going over it gives the fewest. The easier version now keeps the line visible while you pour.
 - **Steady Pour shows the target first:** each cup starts as see-through glass with the right amount of wine marked in it. It turns solid when you start pouring, and the line in the harder version hides too, so you pour blind.
 - **Timber!**, a new challenge: rub to saw down Christmas trees and lift your finger in time. If a tree falls on you, you still get some points, and the next tree gives a new chance.

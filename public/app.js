@@ -64,6 +64,7 @@ function dropSeat(message) {
   sessionStorage.removeItem('tr-seat');
   localStorage.removeItem('tr-seat');
   setMusic(false);
+  showEnd();
   startScreen();
   if (message) notice(message);
 }
@@ -120,6 +121,8 @@ function receive(msg) {
   setMyCharacter(msg.players.find((p) => p.id === msg.you)?.character ?? null);
   applyMusic();
   render(before);
+  showEnd();
+  if (state.phase === 'lobby' && ['play', 'scores'].includes(before?.phase)) notice(isHost() ? 'Game ended' : 'The host ended the game');
 }
 
 // ---------- header ----------
@@ -142,6 +145,41 @@ addEventListener('pointerdown', unlock);
 addEventListener('pointerup', unlock); // iPhones accept the end of a tap, not the start
 addEventListener('keydown', unlock);
 showSound();
+
+// ---------- ending a running game ----------
+// Only for the host, and hard to do by accident: hold the dots for a second, then confirm. The game never pauses.
+const HOLD_MS = 1000;
+let holding = 0;
+function stopHold() {
+  clearTimeout(holding);
+  $('end').classList.remove('holding');
+}
+function showEnd() {
+  const can = isHost() && gameOn();
+  $('end').hidden = !can;
+  if (can) return;
+  stopHold();
+  $('ending').close();
+}
+const askEnd = () => { stopHold(); if (!$('ending').open) $('ending').showModal(); };
+$('end').addEventListener('pointerdown', () => {
+  stopHold();
+  $('end').classList.add('holding');
+  holding = setTimeout(askEnd, HOLD_MS);
+});
+for (const type of ['pointerup', 'pointercancel', 'pointerleave']) $('end').addEventListener(type, stopHold);
+$('end').addEventListener('contextmenu', (e) => e.preventDefault());
+$('end').addEventListener('click', (e) => {
+  if (e.detail === 0) askEnd(); // a keyboard or a screen reader can't hold
+  else if (!$('ending').open) notice('Hold to end the game', 1500);
+});
+$('keep').addEventListener('click', () => $('ending').close());
+$('endnow').addEventListener('click', async () => {
+  $('endnow').disabled = true;
+  await send('end').catch((e) => notice(e.message));
+  $('endnow').disabled = false;
+  $('ending').close();
+});
 
 // ---------- elves outside the minigames ----------
 const elves = new Set();
@@ -494,7 +532,7 @@ function render(before) {
     return show('', elfCanvas(150, looks(me), 'hero'), h('h2', {}, 'A game is running'),
       h('p', { class: 'lead' }, `You're in for the next one. They're on round ${state.round.index + 1} of ${state.round.total}.`), leaveButton());
   }
-  if (state.phase === 'lobby') lobby();
+  if (state.phase === 'lobby') { setTempo(1); lobby(); }
   else if (state.phase === 'scores') scores();
   else {
     setTempo(1);

@@ -399,6 +399,25 @@ export function createRooms(options = {}) {
     broadcast(room);
   }
 
+  /** The host stops a running game: everyone goes back to the lobby, and there is no winner. */
+  function endGame({ room, player }) {
+    if (room.host !== player.id) throw new HttpError(403, 'Only the host can end the game');
+    if (room.phase !== 'play' && room.phase !== 'scores') throw new HttpError(409, 'No game is running');
+    clearTimeout(room.timer);
+    stopBots(room);
+    room.phase = 'lobby';
+    room.endsAt = 0;
+    for (const p of room.players) {
+      p.waiting = false;
+      if (p.send || p.bot) continue;
+      // Someone who dropped out during the game gets the usual time to come back to the lobby.
+      clearTimeout(p.goneTimer);
+      p.goneTimer = setTimeout(() => remove(room, p), t.lobbyGraceMs);
+    }
+    settleLobby(room);
+    broadcast(room);
+  }
+
   function requestStart({ room, player }) {
     if (room.host !== player.id) throw new HttpError(403, 'Only the host can start the game');
     if (room.phase !== 'lobby' && room.phase !== 'final') throw new HttpError(409, 'The game is already running');
@@ -451,7 +470,7 @@ export function createRooms(options = {}) {
 
   return {
     create, join, auth, connect, progress, result, sweep, start: requestStart, addbot: addBot, removebot: removeBot, games: setGames,
-    teams: setTeams, team: joinTeam, shuffle: shuffleRoom, rename: renameTeam, lobby: backToLobby,
+    teams: setTeams, team: joinTeam, shuffle: shuffleRoom, rename: renameTeam, lobby: backToLobby, end: endGame,
     leave: ({ room, player }) => remove(room, player),
     size: () => rooms.size,
     standings: (code) => ranking(get(code).players),
