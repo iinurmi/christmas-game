@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Choose the challenges:** the host can tap "Challenges" in the lobby or after a game to pick which ones can come up. A game is still 10 rounds, so with fewer than 10 picked, some repeat (never twice in a row, unless only one is picked).
 - **Podium at the end:** 3rd, 2nd and 1st place are revealed one by one, each with their own trophy: a bronze gingerbread elf, a silver bell and a golden star cup. Then everyone's scores show. Tap to skip on your own phone. The totals stay hidden after the last round, so nobody knows the winner before.
 - **No accidental zoom or page change on phones:** double taps, pinches and pull-to-refresh do nothing, and swiping back during a game keeps you in the game.
 - **Front page:** creating a room and joining one are now clearly separate. The room code sits in its own box with Join.

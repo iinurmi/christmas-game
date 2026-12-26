@@ -120,3 +120,24 @@ test('everyone in a room gets a different character and keeps it', async () => {
   assert.deepEqual(after, before);
   await s.stop();
 });
+
+test('the host chooses the challenges between games, and everyone sees it', async () => {
+  const s = await startApp({ rooms: FAST });
+  const a = await s.player('A');
+  const b = await s.player('B', a.code);
+  const games = ['drop', 'roof', 'list'];
+  assert.equal((await b.post('games', { games })).status, 403);
+  assert.equal((await a.post('games', { games: [] })).status, 400);
+  assert.equal((await a.post('games', { games })).status, 200);
+  await b.until((x) => x.games.length === 3);
+  await a.post('start');
+  await a.until((x) => x.phase === 'play');
+  assert.equal((await a.post('games', { games: ['tree'] })).status, 409);
+  await a.until((x) => x.phase === 'final');
+  const played = new Set(a.states.filter((x) => x.phase === 'play').map((x) => x.round.game));
+  assert.deepEqual([...played].sort(), [...games].sort());
+  assert.equal((await a.post('games', { games: ['tree'] })).status, 200);
+  await a.post('start');
+  assert.equal((await a.until((x) => x.phase === 'play' && x.gameNo === 2)).round.game, 'tree');
+  await s.stop();
+});

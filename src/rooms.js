@@ -1,7 +1,7 @@
 // Rooms live in memory only: a restart ends running games, and nothing about players is stored.
 import crypto from 'node:crypto';
 import {
-  BOT_NAMES, BOT_SKILLS, CODE_LETTERS, HttpError, MAX_PLAYERS, botResult, buildRounds, checkResult, cleanName, giveAwards, ranking, scoreResult, uniqueName,
+  BOT_NAMES, BOT_SKILLS, CODE_LETTERS, GAMES, HttpError, MAX_PLAYERS, botResult, buildRounds, checkResult, cleanGames, cleanName, giveAwards, ranking, scoreResult, uniqueName,
 } from './logic.js';
 
 export const CHARACTER_COUNT = 10; // must match CHARACTERS in public/art.js, and be at least MAX_PLAYERS
@@ -36,6 +36,7 @@ export function createRooms(options = {}) {
       gameNo: room.gameNo,
       you: me.id,
       host: room.host,
+      games: room.games, // the challenges the host has chosen
       endsAt: room.endsAt,
       round: r && room.phase !== 'lobby'
         ? { index: room.index, total: room.rounds.length, ...r, startAt: room.startAt, seenOther: me.seenOther }
@@ -60,7 +61,7 @@ export function createRooms(options = {}) {
   function start(room) {
     room.players = room.players.filter((p) => p.send || p.bot);
     room.gameNo++;
-    room.rounds = buildRounds().map((r) => ({ ...r, duration: Math.round(r.duration * t.durationScale) }));
+    room.rounds = buildRounds(Math.random, room.games).map((r) => ({ ...r, duration: Math.round(r.duration * t.durationScale) }));
     room.index = -1;
     for (const p of room.players) {
       Object.assign(p, { waiting: false, score: 0, wins: 0, points: 0, stats: { oops: 0, fast: 0, perfect: 0, best: 0 } });
@@ -223,7 +224,7 @@ export function createRooms(options = {}) {
     do code = Array.from({ length: 4 }, () => CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)]).join('');
     while (rooms.has(code));
     const room = {
-      code, phase: 'lobby', players: [], host: null, gameNo: 0, rounds: [], index: -1, startAt: 0, endsAt: 0,
+      code, phase: 'lobby', players: [], host: null, games: Object.keys(GAMES), gameNo: 0, rounds: [], index: -1, startAt: 0, endsAt: 0,
       awards: null, timer: null, botTimers: [], closing: false, joins: 0, touched: Date.now(),
     };
     rooms.set(code, room);
@@ -307,6 +308,13 @@ export function createRooms(options = {}) {
     remove(who.room, bot);
   }
 
+  function setGames({ room, player }, body) {
+    if (room.host !== player.id) throw new HttpError(403, 'Only the host can choose the challenges');
+    if (room.phase !== 'lobby' && room.phase !== 'final') throw new HttpError(409, 'Challenges can only be changed between games');
+    room.games = cleanGames(body.games);
+    broadcast(room);
+  }
+
   function requestStart({ room, player }) {
     if (room.host !== player.id) throw new HttpError(403, 'Only the host can start the game');
     if (room.phase !== 'lobby' && room.phase !== 'final') throw new HttpError(409, 'The game is already running');
@@ -354,7 +362,7 @@ export function createRooms(options = {}) {
   sweeper.unref();
 
   return {
-    create, join, auth, connect, progress, result, sweep, start: requestStart, addbot: addBot, removebot: removeBot,
+    create, join, auth, connect, progress, result, sweep, start: requestStart, addbot: addBot, removebot: removeBot, games: setGames,
     leave: ({ room, player }) => remove(room, player),
     size: () => rooms.size,
     standings: (code) => ranking(get(code).players),

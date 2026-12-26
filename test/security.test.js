@@ -11,7 +11,7 @@ test('every room action needs the right player token', async () => {
   const s = await startApp({ rooms: FAST });
   const a = await s.player('A');
   const other = await s.player('Other');
-  for (const action of ['start', 'progress', 'result', 'leave']) {
+  for (const action of ['start', 'progress', 'result', 'leave', 'games']) {
     assert.equal((await s.post(`/${a.code}/${action}`)).status, 401);
     assert.equal((await s.post(`/${a.code}/${action}`, {}, other.token)).status, 401, 'a token from another room');
   }
