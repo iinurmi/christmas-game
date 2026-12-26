@@ -28,8 +28,11 @@ const clamp = (v) => Math.max(0, Math.min(1, v));
 const spring = (v) => { const k = clamp(v) - 1; return 1 + 2.7 * k ** 3 + 1.7 * k ** 2; };
 const smooth = (v) => { const k = clamp(v); return k * k * (3 - 2 * k); };
 
-/** `players` is best first, and only the first three are used. A team is one entry with its `members`. `t` is ms since the start. */
-export function drawPodium(g, players, t, now) {
+/**
+ * `players` is best first, and only the first three are used. A team is one entry with its `members`. `t` is ms since the start.
+ * `faceOf(id)` gives a player's photo, or null for the drawn face.
+ */
+export function drawPodium(g, players, t, now, faceOf = () => null) {
   const count = Math.min(3, players.length);
   const time = t + skipped(count);
   night(g, now, GROUND);
@@ -56,7 +59,7 @@ export function drawPodium(g, players, t, now) {
       const s = size * Math.max(0.01, up) * [1, 1, 0.72, 0.6][Math.min(3, group.length)];
       const gap = group.length > 1 ? 72 / (group.length - 1) : 0;
       group.forEach((m, i) => elf(g, x + (i - (group.length - 1) / 2) * gap, GROUND - tall - 4 - 51 * s, s, {
-        color: COLORS[m.color], character: m.character, t: now + place * 90 + i * 130, prop: place === 1 ? 'stars' : null,
+        color: COLORS[m.color], character: m.character, face: faceOf(m.id), t: now + place * 90 + i * 130, prop: place === 1 ? 'stars' : null,
       }));
       fitText(g, p.name, x, GROUND + 28, 20, 106, INK);
     }

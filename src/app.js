@@ -13,6 +13,7 @@ const STATIC = {
   '/app.js': ['app.js', JS],
   '/games.js': ['games.js', JS],
   '/podium.js': ['podium.js', JS],
+  '/face.js': ['face.js', JS],
   '/art.js': ['art.js', JS],
   '/audio.js': ['audio.js', JS],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
@@ -32,17 +33,19 @@ const SECURITY_HEADERS = {
   'Cross-Origin-Resource-Policy': 'same-origin',
 };
 const MAX_BODY = 4 * 1024;
+const MAX_FACE_BODY = 32 * 1024; // a face photo is at most 16 KB, about 22 KB as base64 text
 export const HEARTBEAT_MS = 5000; // the phone reconnects after 12 s of silence (public/app.js)
 
 export function createApp({ config }) {
   const baseUrl = config.baseUrl.replace(/\/$/, '');
-  const expectedOrigin = new URL(baseUrl).origin;
+  const origins = new Set([new URL(baseUrl).origin, ...(config.extraOrigins || [])]);
   const basePath = new URL(baseUrl).pathname.replace(/\/+$/, '');
   const rooms = createRooms(config.rooms);
   const createLimit = rateLimiter({ windowMs: 10 * 60 * 1000, max: config.createMax ?? 30 });
   const joinLimit = rateLimiter({ windowMs: 10 * 60 * 1000, max: config.joinMax ?? 60 });
   const authFailLimit = rateLimiter({ windowMs: 10 * 60 * 1000, max: config.authFailMax ?? 300 });
   const playerLimit = rateLimiter({ windowMs: 10 * 1000, max: config.playerMax ?? 80 });
+  const faceLimit = rateLimiter({ windowMs: 60 * 1000, max: config.faceMax ?? 8 });
   const streams = new Map(); // address -> open event streams
 
   function clientIp(req) {
@@ -50,16 +53,16 @@ export function createApp({ config }) {
     return xf ? String(xf).split(',')[0].trim() : req.socket.remoteAddress || 'unknown';
   }
 
-  function readBody(req) {
+  function readBody(req, limit) {
     return new Promise((resolve, reject) => {
       let size = 0;
       const chunks = [];
       req.on('data', (c) => {
         size += c.length;
-        if (size <= MAX_BODY) chunks.push(c);
-        else if (size > MAX_BODY * 64) req.destroy();
+        if (size <= limit) chunks.push(c);
+        else if (size > limit * 64) req.destroy();
       });
-      req.on('end', () => (size > MAX_BODY ? reject(new HttpError(413, 'body too large')) : resolve(Buffer.concat(chunks).toString('utf8'))));
+      req.on('end', () => (size > limit ? reject(new HttpError(413, 'body too large')) : resolve(Buffer.concat(chunks).toString('utf8'))));
       req.on('error', reject);
     });
   }
@@ -86,7 +89,7 @@ export function createApp({ config }) {
 
   async function api(req, res, pathname) {
     const ip = clientIp(req);
-    const m = pathname.match(/^\/api\/rooms(?:\/([A-Za-z]{4})\/(join|events|start|progress|result|leave|addbot|removebot|games|teams|team|shuffle|rename|lobby|end))?$/);
+    const m = pathname.match(/^\/api\/rooms(?:\/([A-Za-z]{4})\/(join|events|start|progress|result|leave|addbot|removebot|games|teams|team|shuffle|rename|lobby|end|face))?$/);
     if (!m) throw new HttpError(404, 'not found');
     const code = cleanCode(m[1]);
     const action = m[2] || 'create';
@@ -95,9 +98,10 @@ export function createApp({ config }) {
     let body = {};
     if (req.method === 'POST') {
       // Other websites must not be able to act on a player's behalf.
-      if (req.headers.origin && req.headers.origin !== expectedOrigin) throw new HttpError(403, 'cross-origin request blocked');
+      if (req.headers.origin && !origins.has(req.headers.origin)) throw new HttpError(403, 'cross-origin request blocked');
       if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415, 'Content-Type must be application/json');
-      const raw = await readBody(req);
+      // Only a face photo needs more room than a few words.
+      const raw = await readBody(req, action === 'face' ? MAX_FACE_BODY : MAX_BODY);
       try {
         body = raw ? JSON.parse(raw) : {};
       } catch {
@@ -123,6 +127,8 @@ export function createApp({ config }) {
       throw e;
     }
     if (!playerLimit(who.player.id)) throw new HttpError(429, 'Slow down');
+    // Every try counts, so nobody can keep the server checking and sending photos.
+    if (action === 'face' && !faceLimit(who.player.id)) throw new HttpError(429, 'Too many photo changes. Try again in a minute.');
     if (action === 'events') return openStream(req, res, who);
     rooms[action](who, body);
     return { ok: true };
