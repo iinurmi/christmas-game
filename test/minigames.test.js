@@ -678,3 +678,41 @@ test('delivery: the right thing at the right moment gives a full score, and only
     assert.ok(play(() => 90).game.quality() < 0.6);
   }
 });
+
+test('flight: a player who watches the missiles dodges every one, and a sleigh that stays still is hit by every one', () => {
+  // Drags the finger by [dx, dy] at each given time, then plays on until `until`.
+  const play = (seed, twist, moves, until) => {
+    const s = setup('flight', seed, twist);
+    let t = 0;
+    for (const [at, dx, dy] of moves) {
+      for (; t < at; t += 20) s.tick(t, false);
+      s.game.down(180, 300);
+      s.game.move(180 + dx, 300 + dy);
+      s.game.up();
+    }
+    for (; t <= until && !s.log.finished; t += 20) s.tick(t, false);
+    return { ...s, t };
+  };
+  const steps = [[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60], [50, 50], [-50, 50], [50, -50], [-50, -50]];
+  for (let seed = 1; seed <= 30; seed++) for (const twist of [false, true]) {
+    const { duration } = setup('flight', seed, twist).env;
+    const last = duration - 2400 / 1.45;
+    const launches = Array.from({ length: 7 }, (_, i) => 1100 + ((last - 1100) * i) / 6);
+    // Every 150 ms, about a human reaction, takes the move that gets hit least by the missiles already flying.
+    // A missile that is not up yet cannot hit for at least 300 ms after it fires.
+    const moves = [];
+    for (let at = 150; at < duration; at += 150) {
+      const until = Math.min(at + 1500, (launches.find((l) => l > at) ?? Infinity) + 300);
+      const oops = steps.map(([dx, dy]) => play(seed, twist, dx || dy ? [...moves, [at, dx, dy]] : moves, until).log.oops);
+      const best = oops.indexOf(Math.min(...oops));
+      if (best) moves.push([at, ...steps[best]]);
+    }
+    const s = play(seed, twist, moves, duration);
+    assert.equal(s.game.quality(), 1, `seed ${seed} ${twist}`);
+    assert.ok(s.log.finished && s.t >= GAMES.flight.minMs && s.t <= duration, `${s.t}`);
+    const still = play(seed, twist, [[150, 0, 0]], duration);
+    assert.equal(still.log.oops, 7, 'every missile hits a sleigh that stays still');
+    assert.equal(still.game.quality(), 0);
+    assert.ok(still.log.finished);
+  }
+});

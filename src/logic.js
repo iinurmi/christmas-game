@@ -50,6 +50,7 @@ export const GAMES = {
   tug: { ms: 9500, minMs: 3000, teams: true },
   fight: { ms: 9500, minMs: 3500, teams: true },
   shovel: { ms: 9000, minMs: 3500, teams: true },
+  flight: { ms: 9000, minMs: 3500 }, // over when the last missile has hit or burst
 };
 
 const cleanText = (input) => [...input.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 14).join('').trim();

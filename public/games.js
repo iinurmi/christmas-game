@@ -1,7 +1,7 @@
 // The minigames. Each one gets the same `seed` on every phone, so everybody plays the same layout.
 // A game object has: draw(g, t), quality() 0..1, and optionally update(t), down(x, y), move(x, y), up(x, y), key(dir).
 // It calls env.finish() when the player is done, env.oops() on a mistake and env.good() on a hit.
-import { W, H, COLORS, CREAM, INK, bigExtras, bigHat, box, circle, coal, elf, fitText, gift, line, mark, night, ornament, poly, room, santa, star, text } from './art.js';
+import { W, H, COLORS, CREAM, INK, bigExtras, bigHat, box, circle, coal, elf, fitText, gift, line, mark, night, ornament, poly, room, santa, santaHat, star, text } from './art.js';
 
 export function seeded(seed) {
   let a = seed >>> 0;
@@ -206,6 +206,7 @@ export const INFO = {
   tug: { title: 'Tug of War', verb: 'PULL!', line: 'tap tap tap', twistLine: 'only on green', change: 'Wait for green!', back: 'No waiting!', fail: 'snow', win: 'Heave-ho!', lose: 'Face first!', teams: true },
   fight: { title: 'Snowball Fight', verb: 'THROW!', line: 'at other teams', twistLine: 'not at friends', change: 'Spare your friends!', fail: 'snow', win: 'Snow champions!', lose: 'Snowed under!', teams: true },
   shovel: { title: 'Not My Snow', verb: 'SWIPE UP!', line: 'over the fence', twistLine: 'follow the arrow', change: 'Mind the arrows!', fail: 'snow', win: 'Clean yard!', lose: 'Snowed in!', teams: true },
+  flight: { title: "Kuura's Night Flight", verb: 'DODGE!', line: 'the missiles', change: 'They follow you!', fail: 'soot', win: 'Clear skies!', lose: 'Singed beard!' },
 };
 /** What the card says. `seenOther`: this player has already played the other version in this room. */
 export function cardText(id, twist, seenOther) {
@@ -3061,7 +3062,276 @@ function shovel(env, r) {
   };
 }
 
-const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine, saw, delivery, tug, fight, shovel };
+// ---------- Kuura's Night Flight ----------
+/** Our own reindeer: Kuura has frosty pale fur, a blue scarf and a little bell. Faces right. */
+function kuura(g, x, y, t, scarf = true, bell = true) {
+  const fur = '#dccfbd';
+  for (const [a, k] of [[-15, 0], [-8, 2], [11, 1], [17, 3]]) line(g, [[x + a, y + 5], [x + a + Math.sin(t / 70 + k * 1.6) * 9, y + 22]], '#a08d76', 4);
+  circle(g, x - 22, y - 4, 5, '#fff'); // tail
+  g.beginPath();
+  g.ellipse(x, y, 23, 11, 0, 0, Math.PI * 2);
+  g.fillStyle = fur;
+  g.fill();
+  line(g, [[x + 16, y - 4], [x + 25, y - 19]], fur, 9);
+  g.beginPath();
+  g.ellipse(x + 31, y - 23, 10, 7, 0.25, 0, Math.PI * 2);
+  g.fill();
+  circle(g, x + 40, y - 20, 3.2, INK);
+  circle(g, x + 31, y - 26, 1.8, INK);
+  for (const k of [0, 6]) line(g, [[x + 26 + k, y - 29], [x + 22 + k, y - 42], [x + 15 + k, y - 46]], '#8a6a48', 2.5);
+  line(g, [[x + 23, y - 37], [x + 30, y - 44]], '#8a6a48', 2.5);
+  if (scarf) kuuraScarf(g, x, y, t);
+  if (bell) circle(g, x + 21, y - 5, 3, '#f0b434');
+}
+function kuuraScarf(g, x, y, t) {
+  line(g, [[x + 17, y - 10], [x + 7 - Math.sin(t / 90) * 3, y - 17 + Math.sin(t / 60) * 2]], '#4a93e0', 4); // in the wind
+  line(g, [[x + 16, y - 9], [x + 26, y - 13]], '#4a93e0', 6);
+}
+/** The parts that a hit knocks off, in order: `hit` is the hit that takes it, `at` its middle (for spinning away). */
+const SLEIGH_PARTS = [
+  { hit: 1, at: [-52, 3], draw: (g, color) => poly(g, [[-62, -10], [-44, -8], [-40, 16], [-54, 16]], color) },
+  { hit: 1, at: [-33, -7], draw: (g) => line(g, [[-62, -10], [-4, -4]], '#ffd84f', 3) },
+  { hit: 2, at: [-46, 21], draw: (g) => { line(g, [[-44, 16], [-44, 24]], '#f0b434', 3); line(g, [[-60, 24], [-29, 24]], '#f0b434', 4); } },
+  { hit: 3, at: [-32, -41], draw: (g) => big(g, -30, -20, 0.5, () => santaHat(g)) },
+  { hit: 4, at: [-8, 20], draw: (g) => { line(g, [[-14, 16], [-14, 24]], '#f0b434', 3); line(g, [[-29, 24], [2, 24], [12, 14]], '#f0b434', 4); } },
+  { hit: 5, at: [54, -12], draw: (g, color, t) => kuuraScarf(g, 34, 0, t) },
+  { hit: 6, at: [-10, 5], draw: (g, color) => poly(g, [[-22, -6], [-4, -4], [4, 16], [-19, 16]], color) },
+  { hit: 7, at: [15, -4], draw: (g) => { line(g, [[-2, -2], [32, -6]], '#ffd84f', 2.5); circle(g, 55, -5, 3, '#f0b434'); } },
+];
+/** Santa in his sleigh, pulled by Kuura, missing whatever `hits` hits have knocked off.
+ * (0, 0) is the middle of the part a missile can hit. */
+function nightSleigh(g, t, color, hits) {
+  const kept = (part) => part.hit > hits;
+  const reins = kept(SLEIGH_PARTS[7]);
+  if (reins) line(g, [[-2, -2], [32, -6]], '#ffd84f', 2.5);
+  else line(g, [[-2, -2], [8, 6 + Math.sin(t / 120) * 3]], '#ffd84f', 2.5); // snapped
+  kuura(g, 34, 0, t, kept(SLEIGH_PARTS[5]), reins);
+  santa(g, -30, -20, 0.5, kept(SLEIGH_PARTS[3]));
+  poly(g, [[-44, -8], [-22, -6], [-19, 16], [-40, 16]], color);
+  for (const part of SLEIGH_PARTS) if (part !== SLEIGH_PARTS[5] && part !== SLEIGH_PARTS[3] && part !== SLEIGH_PARTS[7] && kept(part)) part.draw(g, color, t);
+  for (let k = 0; k < hits; k++) circle(g, -40 + ((k * 23) % 34), -1 + ((k * 7) % 12), 4 + (k % 3), 'rgba(27,33,69,.45)'); // soot
+}
+/** A missile with its tip at (x, y), pointing along `angle`. The yellow eye blinks while it follows the sleigh. */
+function missile(g, x, y, angle, t, eye) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  poly(g, [[-30, -4], [-42 - Math.sin(t / 25) * 6, 0], [-30, 4]], '#ffae2e');
+  poly(g, [[-24, -5], [-34, -12], [-34, -4]], '#4b5575');
+  poly(g, [[-24, 5], [-34, 12], [-34, 4]], '#4b5575');
+  box(g, -32, -5, 24, 10, 4, '#f4f1ea');
+  for (const k of [-24, -16]) box(g, k, -5, 4, 10, 0, '#d8433d');
+  poly(g, [[-9, -5], [0, 0], [-9, 5]], '#d8433d');
+  if (eye) circle(g, -12, 0, 2.6, '#ffd84f');
+  g.restore();
+}
+function launcher(g, x, aim, light) {
+  g.save();
+  g.translate(x, 456);
+  g.rotate(aim);
+  box(g, -4, -6, 30, 12, 5, '#4b5575');
+  g.restore();
+  box(g, x - 20, 452, 40, 16, 7, '#3a4466');
+  box(g, x - 22, 449, 44, 7, 4, '#fff');
+  circle(g, x, 461, 3.5, light ? '#ff5a4e' : '#5a2430');
+}
+/** Missiles rise from the ground, aimed at where the sleigh is when they fire, and burst as harmless fireworks
+ * just after they fly past. So a sleigh that stays still is hit by every one, and moving after a launch dodges it.
+ * In the harder version they follow the sleigh for part of the way, so it is best to keep moving. */
+function flight(env, r) {
+  const n = 7;
+  const BASE = 452; // where the missiles start
+  const v = 0.3 * env.speed; // units per ms
+  const turn = 0.0035 * env.speed; // radians per ms, while following the sleigh
+  const follow = env.twist ? 0.4 : 0; // the part of its way a missile follows the sleigh
+  const warn = 700 / env.speed; // the launcher blinks this long before it fires
+  const first = 1100;
+  // The longest flight (corner to corner, 500 units) is over in 1670 ms at normal speed, so this leaves time to finish.
+  const last = env.duration - 2400 / env.speed;
+  const [RX, RY] = [57, 28]; // the part of the sleigh a missile tip can hit
+  const [X0, X1, Y0, Y1] = [70, W - 80, 96, 280]; // where the sleigh can fly
+  let prev = W / 2;
+  const missiles = Array.from({ length: n }, (_, i) => {
+    let x;
+    do x = 30 + r() * (W - 60); while (Math.abs(x - prev) < 70); // never twice from the same place
+    prev = x;
+    return { at: first + ((last - first) * i) / (n - 1), x0: x, state: 'wait', trail: [] };
+  });
+  let sx = W / 2 - 10;
+  let sy = 190;
+  let tx = sx; // where the finger wants the sleigh
+  let ty = sy;
+  let grab = null; // the steering finger, and where it and the sleigh were when it touched
+  const keys = new Set();
+  let touched = false;
+  let dodged = 0;
+  let hitAt = -9999;
+  let hits = 0;
+  const debris = []; // parts and splinters flying off the sleigh
+  let at = 0;
+  const quality = () => (touched ? dodged / n : 0);
+  function launch(m) {
+    const d = Math.hypot(sx - m.x0, sy - BASE);
+    Object.assign(m, { state: 'fly', x: m.x0, y: BASE, dir: Math.atan2(sy - BASE, sx - m.x0), flown: 0, fuse: d + 25, follow: d * follow });
+    m.aim = m.dir;
+    env.sfx('swish');
+  }
+  /** The parts this hit knocks off fly away from the missile, with a few splinters. */
+  function breakOff(m, now) {
+    const away = (x, y, push) => {
+      const d = Math.hypot(x - m.x, y - m.y) || 1;
+      return { vx: ((x - m.x) / d) * push + (r() - 0.5) * 0.08, vy: ((y - m.y) / d) * push - 0.12 - r() * 0.08 };
+    };
+    for (const part of SLEIGH_PARTS.filter((p) => p.hit === hits)) {
+      debris.push({ part, x: sx + part.at[0], y: sy + part.at[1], ...away(sx + part.at[0], sy + part.at[1], 0.2), spin: (r() - 0.5) * 0.024, born: now });
+    }
+    for (let k = 0; k < 3 + hits; k++) {
+      const a = r() * Math.PI * 2;
+      debris.push({ x: m.x, y: m.y, vx: Math.cos(a) * 0.18, vy: Math.sin(a) * 0.18 - 0.1, spin: (r() - 0.5) * 0.04, born: now, size: 6 + r() * 8 });
+    }
+  }
+  function fly(m, now) {
+    if (m.flown < m.follow) {
+      const want = Math.atan2(sy - m.y, sx - m.x) - m.dir;
+      m.dir += clamp(Math.atan2(Math.sin(want), Math.cos(want)), -turn * 5, turn * 5);
+    }
+    m.x += Math.cos(m.dir) * v * 5;
+    m.y += Math.sin(m.dir) * v * 5;
+    m.flown += v * 5;
+    if (now - (m.trail.at(-1)?.at ?? -99) >= 30) {
+      m.trail.push({ x: m.x, y: m.y, at: now });
+      if (m.trail.length > 16) m.trail.shift();
+    }
+    if (((m.x - sx) / RX) ** 2 + ((m.y - sy) / RY) ** 2 <= 1) {
+      Object.assign(m, { state: 'hit', end: now });
+      hitAt = now;
+      hits++;
+      breakOff(m, now);
+      env.oops();
+    } else if (m.flown >= m.fuse) {
+      Object.assign(m, { state: 'pop', end: now });
+      dodged++;
+      env.good();
+    }
+  }
+  const KEYS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+  return {
+    quality,
+    // The finger can be anywhere: the sleigh moves as much as the finger does, so it is never hidden under it.
+    down: (px, py, id) => { touched = true; grab = { id, px, py, tx, ty }; },
+    move(px, py, id) {
+      if (grab?.id !== id) return;
+      tx = clamp(grab.tx + (px - grab.px) * 1.2, X0, X1);
+      ty = clamp(grab.ty + (py - grab.py) * 1.2, Y0, Y1);
+    },
+    up: (id) => { if (grab?.id === id) grab = null; },
+    key: (d) => { if (KEYS[d]) { touched = true; keys.add(d); } },
+    keyUp: (d) => { keys.delete(d); },
+    update(t) {
+      for (; at + 5 <= t; at += 5) {
+        for (const d of keys) {
+          tx = clamp(tx + KEYS[d][0] * 2.4, X0, X1);
+          ty = clamp(ty + KEYS[d][1] * 2.4, Y0, Y1);
+        }
+        // The sleigh glides after the finger, up to its top speed.
+        const d = Math.hypot(tx - sx, ty - sy);
+        if (d > 0.01) {
+          const step = Math.min(4, d * 0.07);
+          sx += ((tx - sx) / d) * step;
+          sy += ((ty - sy) / d) * step;
+        }
+        for (const m of missiles) {
+          if (m.state === 'wait' && at >= m.at) launch(m);
+          if (m.state === 'fly') fly(m, at);
+        }
+      }
+      env.progress(quality());
+      if (t > Math.max(...missiles.map((m) => m.end ?? Infinity)) + 350) env.finish(); // after the last burst
+    },
+    draw(g, t) {
+      const roll = (gap, count, speed, i) => ((((i * gap - t * speed) % (gap * count)) + gap * count) % (gap * count)) - gap;
+      night(g, t, H);
+      circle(g, 296, 66, 28, CREAM);
+      circle(g, 286, 58, 6, 'rgba(27,33,69,.12)');
+      circle(g, 304, 76, 4, 'rgba(27,33,69,.12)');
+      for (let i = 0; i < 6; i++) { // the land rolls by: the sleigh flies to the right
+        const x = roll(110, 6, 0.03, i);
+        poly(g, [[x - 95, 470], [x, 372 + (i % 3) * 22], [x + 95, 470]], '#2c3c78');
+      }
+      for (let i = 0; i < 8; i++) {
+        const x = roll(60, 8, 0.09, i);
+        poly(g, [[x, 428 - (i % 3) * 10], [x + 17, 464], [x - 17, 464]], '#1f5a3d');
+      }
+      g.fillStyle = '#e8effc';
+      g.fillRect(0, 462, W, H - 462);
+      for (const m of missiles) {
+        if (t < m.at - warn || t > m.at + 600) continue;
+        const waiting = m.state === 'wait';
+        const light = waiting && Math.floor(t / 110) % 2 === 0;
+        launcher(g, m.x0, waiting ? Math.atan2(sy - BASE, sx - m.x0) : m.aim, light);
+        if (light) {
+          poly(g, [[m.x0, 400], [m.x0 + 18, 431], [m.x0 - 18, 431]], '#ffd84f');
+          text(g, '!', m.x0, 420, 22, INK);
+        }
+      }
+      for (const m of missiles) {
+        if (m.state === 'wait') continue;
+        for (const p of m.trail) {
+          const age = t - p.at;
+          if (age >= 0 && age < 500) circle(g, p.x, p.y, 3 + age / 70, `rgba(225,230,245,${(0.55 * (1 - age / 500)).toFixed(2)})`);
+        }
+        if (m.state === 'fly') missile(g, m.x, m.y, m.dir, t, m.flown < m.follow && Math.floor(t / 90) % 2 === 0);
+        const age = t - m.end;
+        if (m.state === 'pop' && age < 700) { // a harmless firework
+          for (let k = 0; k < 12; k++) {
+            const a = (k * Math.PI) / 6;
+            circle(g, m.x + Math.cos(a) * age * 0.09, m.y + Math.sin(a) * age * 0.09 + age * age * 0.00004, 4 * (1 - age / 700), COLORS[k % 6]);
+          }
+        }
+        if (m.state === 'hit' && age < 450) {
+          star(g, m.x, m.y, 18 + age * 0.06, '#ff8a3d');
+          star(g, m.x, m.y, 10 + age * 0.03, '#ffe27a');
+        }
+      }
+      for (let k = 0; k < Math.min(hits, 5); k++) { // a battered sleigh trails smoke
+        const p = ((t / 900 + k / 5) % 1);
+        circle(g, sx - 50 - p * 90, sy - 4 - p * 26 + Math.sin(t / 200 + k) * 4, 5 + p * 12, `rgba(90,96,120,${(0.5 * (1 - p)).toFixed(2)})`);
+      }
+      const age = t - hitAt;
+      const shake = age < 500 ? Math.sin(t / 22) * 6 * (1 - age / 500) : 0;
+      g.save();
+      g.translate(sx + shake, sy + Math.sin(t / 190) * 3);
+      g.rotate(clamp((ty - sy) * 0.004, -0.2, 0.2) + shake * 0.02);
+      nightSleigh(g, t, env.color, hits);
+      g.restore();
+      for (const d of debris) { // flies off, spinning, and falls
+        const a = t - d.born;
+        if (a < 0 || a > 1800) continue;
+        g.save();
+        g.translate(d.x + d.vx * a, d.y + d.vy * a + 0.0005 * a * a);
+        g.rotate(d.spin * a);
+        if (d.part) {
+          g.translate(-d.part.at[0], -d.part.at[1]);
+          d.part.draw(g, env.color, t);
+        } else box(g, -d.size / 2, -2, d.size, 4, 1, d.size > 10 ? env.color : '#a86f45');
+        g.restore();
+      }
+      const word = ['KABOOM!', 'CRASH!', 'BOOM!', 'CRUNCH!', 'BANG!', 'YIKES!', 'KAPUT!'][hits - 1];
+      if (age < 650) fitText(g, word, clamp(sx, 90, W - 90), Math.max(66, sy - 70) - age * 0.03, 36, '#ffd84f', { outline: INK });
+      if (!touched && t < first + 1500) {
+        text(g, 'Drag to fly', W / 2, 310, 30, '#ffd84f', { outline: INK });
+        finger(g, W / 2 + Math.sin(t / 260) * 50, 368 + Math.cos(t / 260) * 18, true);
+      }
+      missiles.forEach((m, i) => {
+        const x = W / 2 - 90 + i * 30;
+        circle(g, x, 26, 11, 'rgba(27,33,69,.4)');
+        if (m.end !== undefined) mark(g, m.state === 'pop', x, 26, 11);
+      });
+    },
+  };
+}
+
+const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine, saw, delivery, tug, fight, shovel, flight };
 /** The minigame's own scoring, without the points for trying. */
 export const rawGame = (id, env) => MAKERS[id](env, seeded(env.seed));
 /** Lifts only the lowest results: 0 becomes 0.2, a half stays about the same and 1 stays 1. */
