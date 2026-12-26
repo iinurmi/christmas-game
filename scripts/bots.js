@@ -23,16 +23,20 @@ async function bot(name) {
   let buffer = '';
   const play = async (s) => {
     const { round: r } = s;
-    const quality = Math.min(1, 0.35 + Math.random() * 0.8) * (r.game === 'tug' ? 0.6 : 1);
+    const quality = Math.min(1, 0.35 + Math.random() * 0.8) * ({ tug: 0.6, curling: 0.9, shovel: 0.7 }[r.game] ?? 1);
     const time = r.duration * (0.55 + Math.random() * 0.4);
+    // In Not My Snow all the snow goes to one other team.
+    const rivals = s.teams.filter((x) => x.id !== s.players.find((p) => p.id === s.you).team);
+    const target = rivals[Math.floor(Math.random() * rivals.length)];
+    const thrown = (share) => (r.game === 'shovel' && target ? { [target.id]: share } : undefined);
     const where = { round: r.index, game: s.gameNo };
     await sleep(r.startAt - Date.now());
     for (let i = 1; i <= 4; i++) {
       await sleep(time / 5);
-      await post('progress', { ...where, progress: (quality * i) / 5 }, seat.token);
+      await post('progress', { ...where, progress: (quality * i) / 5, thrown: thrown((quality * i) / 5) }, seat.token);
     }
     await sleep(r.startAt + time - Date.now());
-    await post('result', { ...where, quality, timeMs: time, oops: Math.floor(Math.random() * 3) }, seat.token);
+    await post('result', { ...where, quality, thrown: thrown(quality), timeMs: time, oops: Math.floor(Math.random() * 3) }, seat.token);
   };
   for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
     buffer += chunk;

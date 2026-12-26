@@ -9,6 +9,7 @@ export const bad = (message) => new HttpError(400, message);
 
 export const MAX_PLAYERS = 10; // public/art.js needs a colour for each, and giveAwards enough titles
 export const ROUNDS = 10;
+export const TEAM_ROUNDS = 3; // team challenges in a team game. More would leave too few rounds for the best and lowest rules.
 export const TEAM_SIZES = [2, 3]; // what the host can choose, besides no teams
 export const TEAM_NAMES = ['Red team', 'Green team', 'Blue team', 'Gold team', 'Purple team']; // in the order of COLORS in public/art.js
 export const MIN_TEAM_PLAYERS = 4; // two teams of two
@@ -47,9 +48,13 @@ export const GAMES = {
   wine: { ms: 10000, minMs: 1800 },
   saw: { ms: 10000, minMs: 1500, pace: [0.3, 1] },
   delivery: { ms: 9500, minMs: 3000 },
+  photo: { ms: 9000, minMs: 1500, pace: [0.35, 1] }, // includes a second to look at the photo
+  nose: { ms: 9500, minMs: 1300 },
+  mug: { ms: 10500, minMs: 2500, pace: [0.6, 1] },
   tug: { ms: 9500, minMs: 3000, teams: true },
+  curling: { ms: 9500, minMs: 3000, teams: true, aim: 0.65 }, // aim: where the target is. Keep CURLING_AIM in public/games.js the same.
   fight: { ms: 9500, minMs: 3500, teams: true },
-  shovel: { ms: 9000, minMs: 3500, teams: true },
+  shovel: { ms: 9000, minMs: 3500, teams: true, yards: true }, // yards: players throw snow at each other. See yardStrengths.
   flight: { ms: 9000, minMs: 3500 }, // over when the last missile has hit or burst
 };
 
@@ -131,13 +136,13 @@ export const playable = (games, teams) => games.filter((g) => teams || !GAMES[g]
 
 /** 10 challenges out of the chosen ones, all different if at least 10 are chosen. The trickier version (twist) is used in the second half.
  * One surprise bonus round in the middle (4-7) gives double points, and the last round gives triple.
- * With teams, the team challenges always come up, and two other rounds count only the team's best score and two only its lowest. */
+ * With teams, three team challenges come up (if chosen), and two other rounds count only the team's best score and two only its lowest. */
 export function buildRounds(rand = Math.random, games = Object.keys(GAMES), teams = false) {
   const bonus = 3 + Math.floor(rand() * 4);
   const pool = playable(games, teams);
-  const live = pool.filter((g) => GAMES[g].teams);
+  const live = shuffle(pool.filter((g) => GAMES[g].teams), rand);
   const others = shuffle(pool.filter((g) => !GAMES[g].teams), rand);
-  const rounds = pickGames([...live, ...others].slice(0, ROUNDS), rand).map((game, i) => ({
+  const rounds = pickGames([...live.slice(0, TEAM_ROUNDS), ...others, ...live.slice(TEAM_ROUNDS)].slice(0, ROUNDS), rand).map((game, i) => ({
     game,
     twist: i >= ROUNDS / 2,
     bonus: i === bonus,
@@ -185,9 +190,39 @@ export function teamPoints(rule, points) {
   return Math.round(points.reduce((a, b) => a + b, 0) / points.length);
 }
 
+/** How much of the snow a player shovelled went to each rival team, as shares like `quality`. Nobody can throw more than they shovelled. */
+export function checkThrown(thrown, quality, rivals) {
+  if (thrown === undefined) return {};
+  if (typeof thrown !== 'object' || thrown === null || Array.isArray(thrown)) throw bad('invalid throws');
+  const out = {};
+  let sum = 0;
+  for (const [id, share] of Object.entries(thrown)) {
+    if (!rivals.some((x) => String(x) === id) || typeof share !== 'number' || !(share >= 0 && share <= 1)) throw bad('invalid throws');
+    out[id] = share;
+    sum += share;
+  }
+  if (sum > quality + 0.001) throw bad('invalid throws');
+  return out;
+}
+
+/** How clean each yard is (0-1), from teams as { id, work, thrown }: averages of what the members shovelled and threw at each team.
+ * A yard has the team's own snow that is left, and half of what the others threw in, shared by the number of rivals:
+ * so even if everybody picks the same team, good shovelling still helps. A team that does nothing gets 0.
+ * Keep the same as `yardSnow` in public/games.js. */
+export function yardStrengths(teams) {
+  return teams.map((team) => {
+    if (!team.work) return 0;
+    const landed = teams.reduce((sum, x) => sum + (x === team ? 0 : x.thrown[team.id] ?? 0), 0) / Math.max(1, teams.length - 1);
+    return Math.round(100 * (1 - (1 - team.work + 0.5 * landed) / 1.5)) / 100;
+  });
+}
+
 /** Points for each team in a shared live challenge, from how hard each one pulled (0-1).
- * The winner gets everything, the others up to 70. */
-export function livePoints(round, pulls) {
+ * With an `aim`, the closest to it wins instead of the strongest. The winner gets everything, the others up to 70. */
+export function livePoints(round, strengths) {
+  const { aim } = GAMES[round.game];
+  // Rounded, so teams that look equally close share the win. public/games.js has the same sum in `closeness`.
+  const pulls = aim ? strengths.map((x) => Math.round(100 * Math.max(0, 1 - Math.abs(x - aim) / aim)) / 100) : strengths;
   const best = Math.max(0, ...pulls);
   return pulls.map((x) => (best ? Math.round(x === best ? 100 : (70 * x) / best) * round.times : 0));
 }
@@ -236,9 +271,10 @@ export const BOT_SKILLS = [0.45, 0.65, 0.85]; // rough average quality of a weak
 export function botResult(round, skill, rand = Math.random) {
   const flop = rand() < 0.25 * (1 - skill);
   const raw = flop ? rand() * 0.25 : skill + (rand() - 0.5) * 0.5;
-  const { pace, minMs } = GAMES[round.game];
-  // Full marks in Tug of War are 14 taps a second, more than people manage. Elsewhere trying gives something, as for people.
-  const quality = round.game === 'tug' ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : raw > 0.95 ? 1 : Math.max(0.2, raw);
+  const { pace, minMs, aim } = GAMES[round.game];
+  // Full marks in Tug of War are 14 taps a second, and in Not My Snow 5 swipes: more than people manage. Elsewhere trying gives something, as for people.
+  const quality = aim ? Math.min(1, Math.max(0.05, aim + (rand() - 0.5) * (1.3 - skill)))
+    : round.game === 'tug' ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : round.game === 'shovel' ? Math.max(0.15, raw) * 0.8 : raw > 0.95 ? 1 : Math.max(0.2, raw);
   const share = pace ? pace[1] - (pace[1] - pace[0]) * (skill * 0.6 + rand() * 0.35) : 0.9 + rand() * 0.1;
   const timeMs = Math.min(round.duration, Math.max(minMs, Math.round(round.duration * share)));
   return { quality, timeMs, oops: Math.floor(rand() * (1 - quality) * 6) };

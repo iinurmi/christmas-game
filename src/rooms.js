@@ -1,8 +1,8 @@
 // Rooms live in memory only: a restart ends running games, and nothing about players is stored.
 import crypto from 'node:crypto';
 import {
-  BOT_NAMES, BOT_SKILLS, CODE_LETTERS, GAMES, HttpError, MAX_PLAYERS, MIN_TEAM_PLAYERS, TEAM_NAMES, TEAM_SIZES, bad, botResult, buildRounds, checkResult, cleanFace, cleanGames, cleanName, cleanTeamName, giveAwards, livePoints, playable, ranking,
-  scoreResult, settleTeams, shuffleTeams, teamPoints, uniqueName,
+  BOT_NAMES, BOT_SKILLS, CODE_LETTERS, GAMES, HttpError, MAX_PLAYERS, MIN_TEAM_PLAYERS, TEAM_NAMES, TEAM_SIZES, bad, botResult, buildRounds, checkResult, checkThrown, cleanFace, cleanGames, cleanName, cleanTeamName, giveAwards, livePoints, playable, ranking,
+  scoreResult, settleTeams, shuffleTeams, teamPoints, uniqueName, yardStrengths,
 } from './logic.js';
 
 export const CHARACTER_COUNT = 10; // must match CHARACTERS in public/art.js, and be at least MAX_PLAYERS
@@ -50,7 +50,7 @@ export function createRooms(options = {}) {
         id: p.id, name: p.name, team: p.team, color: p.team ?? p.color, // a team dresses alike
         character: p.character, face: p.face ? p.faceNo : 0, // the photo itself comes in a 'faces' message
         score: p.score, wins: p.wins,
-        bot: p.bot, connected: p.bot || Boolean(p.send), waiting: p.waiting, done: Boolean(p.result), progress: p.progress,
+        bot: p.bot, connected: p.bot || Boolean(p.send), waiting: p.waiting, done: Boolean(p.result), progress: p.progress, thrown: p.thrown,
         points: room.phase === 'scores' || room.phase === 'final' ? p.points : null,
       })),
     };
@@ -86,7 +86,7 @@ export function createRooms(options = {}) {
     room.endsAt = room.startAt + r.duration;
     room.closing = false;
     for (const p of room.players) {
-      Object.assign(p, { result: null, progress: 0, points: 0 });
+      Object.assign(p, { result: null, progress: 0, thrown: {}, points: 0 });
       if (p.waiting) continue;
       // The card mentions what changed only if this player has seen the other version in this room.
       p.seenOther = p.seen[r.game] !== undefined && p.seen[r.game] !== r.twist;
@@ -110,14 +110,28 @@ export function createRooms(options = {}) {
     for (const p of active(room).filter((x) => x.bot)) {
       p.plan = botResult(room.rounds[room.index], p.skill);
       const { quality, timeMs } = p.plan;
+      p.plan.thrown = botThrows(room, p, quality);
+      const part = (share) => Object.fromEntries(Object.entries(p.plan.thrown).map(([id, x]) => [id, x * share]));
       const steps = GAMES[room.rounds[room.index].game].teams ? 16 : 5; // everyone watches a live challenge move
-      for (let i = 1; i < steps; i++) at((timeMs * i) / steps, () => showProgress(room, p, (quality * i) / steps));
+      for (let i = 1; i < steps; i++) at((timeMs * i) / steps, () => showProgress(room, p, (quality * i) / steps, part(i / steps)));
       at(timeMs, () => { finishBot(p); broadcast(room); });
     }
   }
 
+  const rivalsOf = (room, player) => room.teams.map((x) => x.id).filter((id) => id !== player.team);
+
+  /** A bot has a favourite target, but throws a little at everyone. */
+  function botThrows(room, bot, quality) {
+    if (!GAMES[room.rounds[room.index].game].yards) return {};
+    const rivals = rivalsOf(room, bot).filter((id) => active(room).some((p) => p.team === id));
+    const likes = rivals.map(() => 0.1 + Math.random() ** 2);
+    const sum = likes.reduce((a, b) => a + b, 0);
+    return Object.fromEntries(rivals.map((id, i) => [id, (quality * likes[i]) / sum]));
+  }
+
   function finishBot(p) {
     p.result = p.plan;
+    p.thrown = p.plan.thrown;
     p.progress = p.plan.quality;
   }
 
@@ -145,11 +159,17 @@ export function createRooms(options = {}) {
     const counted = (team) => list.filter((p) => p.team === team.id && (p.bot || p.send || p.result));
     const live = GAMES[r.game].teams;
     // Still connected, but the result is stuck on a bad connection: what the others already saw counts.
-    if (live) for (const p of list) if (p.send && !p.result && p.progress) p.result = { quality: p.progress, timeMs: r.duration, oops: 0 };
-    const shared = new Map(live && livePoints(r, room.teams.map((team) => {
-      const pulls = counted(team).map((p) => p.result?.quality ?? 0);
-      return pulls.length ? pulls.reduce((a, b) => a + b, 0) / pulls.length : 0;
-    })).map((points, i) => [room.teams[i].id, points]));
+    if (live) for (const p of list) if (p.send && !p.result && p.progress) p.result = { quality: p.progress, thrown: p.thrown, timeMs: r.duration, oops: 0 };
+    const average = (team, key) => {
+      const values = counted(team).map((p) => (p.result && key(p.result)) || 0);
+      return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
+    };
+    const playing = room.teams.filter((team) => counted(team).length);
+    const work = playing.map((team) => average(team, (x) => x.quality));
+    const strengths = GAMES[r.game].yards
+      ? yardStrengths(playing.map((team, i) => ({ id: team.id, work: work[i], thrown: Object.fromEntries(playing.map((x) => [x.id, average(team, (res) => res.thrown?.[x.id])])) })))
+      : work;
+    const shared = new Map(live && livePoints(r, strengths).map((points, i) => [playing[i].id, points]));
     for (const p of list) {
       p.points = live ? shared.get(p.team) ?? 0 : scoreResult(r, p.result);
       p.score += p.points;
@@ -232,7 +252,7 @@ export function createRooms(options = {}) {
       color: Array.from({ length: MAX_PLAYERS }, (_, c) => c).find((c) => !used.includes(c)),
       character: pickCharacter(room), team: null, face: null, faceNo: 0,
       joined: ++room.joins, waiting: room.phase === 'play' || room.phase === 'scores',
-      score: 0, wins: 0, points: 0, progress: 0, result: null, send: null, close: null, goneTimer: null,
+      score: 0, wins: 0, points: 0, progress: 0, thrown: {}, result: null, send: null, close: null, goneTimer: null,
       stats: { oops: 0, fast: 0, perfect: 0, best: 0 }, seen: {}, seenOther: false,
     };
   }
@@ -440,21 +460,25 @@ export function createRooms(options = {}) {
   }
 
   function progress({ room, player }, body) {
-    currentRound(room, player, body);
+    const r = currentRound(room, player, body);
     if (typeof body.progress !== 'number' || !(body.progress >= 0 && body.progress <= 1)) throw new HttpError(400, 'invalid progress');
     if (player.result) return;
-    showProgress(room, player, body.progress);
+    showProgress(room, player, body.progress, GAMES[r.game].yards ? checkThrown(body.thrown, body.progress, rivalsOf(room, player)) : {});
   }
 
-  function showProgress(room, player, value) {
+  function showProgress(room, player, value, thrown) {
     player.progress = value;
-    for (const p of room.players) p.send?.({ type: 'progress', id: player.id, progress: value });
+    player.thrown = thrown;
+    for (const p of room.players) p.send?.({ type: 'progress', id: player.id, progress: value, thrown });
   }
 
   function result({ room, player }, body) {
     const r = currentRound(room, player, body);
     if (player.result) throw new HttpError(409, 'Already finished this round');
-    player.result = checkResult(r, body, Date.now() - room.startAt);
+    const checked = checkResult(r, body, Date.now() - room.startAt);
+    checked.thrown = GAMES[r.game].yards ? checkThrown(body.thrown, checked.quality, rivalsOf(room, player)) : {};
+    player.result = checked;
+    player.thrown = checked.thrown;
     player.progress = player.result.quality;
     broadcast(room);
     closeIfAllDone(room);

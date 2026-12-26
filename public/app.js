@@ -118,7 +118,7 @@ async function connect() {
 function receive(msg) {
   if (msg.type === 'progress') {
     const p = state?.players.find((x) => x.id === msg.id);
-    if (p) { p.progress = msg.progress; drawProgress(); }
+    if (p) { p.progress = msg.progress; p.thrown = msg.thrown; drawProgress(); }
     return;
   }
   if (msg.type === 'faces') return takeFaces(msg.faces);
@@ -684,20 +684,20 @@ function beginRound(key, me) {
     time: () => serverNow() - r.startAt,
     good: () => sfx('good'),
     oops: () => { self.oops++; sfx('oops'); },
-    progress(q) {
+    progress(q, thrown) {
       const now = Date.now();
       if (q === self.sent || self.sending || now - self.sentAt < 300 || self.finished) return;
       self.sent = q;
       self.sentAt = now;
       self.sending = true; // one at a time, so on a slow connection they can't pile up or arrive in the wrong order
-      send('progress', { round: r.index, game: state.gameNo, progress: q }, AbortSignal.timeout(2000)).catch(() => {}).finally(() => { self.sending = false; });
+      send('progress', { round: r.index, game: state.gameNo, progress: q, thrown }, AbortSignal.timeout(2000)).catch(() => {}).finally(() => { self.sending = false; });
     },
     finish: () => { self.pending = true; },
     // Everyone's live progress, for the challenges where teams play against each other.
     teams: () => (state?.teams ?? []).map((team) => ({
-      name: team.name, color: COLORS[team.id], mine: team.id === me.team,
+      id: team.id, name: team.name, color: COLORS[team.id], mine: team.id === me.team,
       members: membersOf(team).filter((p) => p.connected || p.done || p.id === me.id)
-        .map((p) => ({ me: p.id === me.id, name: p.name, color: COLORS[p.color], character: p.character, face: faceOf(p.id), pull: p.progress })),
+        .map((p) => ({ me: p.id === me.id, name: p.name, color: COLORS[p.color], character: p.character, face: faceOf(p.id), pull: p.progress, thrown: p.thrown })),
     })).filter((team) => team.members.length),
   };
   self.game = makeGame(r.game, env);
@@ -744,7 +744,7 @@ function finishRound(self, t) {
   const quality = self.game.quality();
   self.finished = { quality, at: t };
   if (!self.game.won) sfx(quality >= 0.5 ? 'win' : 'fail');
-  sendResult(self, { round: self.r.index, game: state.gameNo, quality, timeMs: Math.max(0, Math.min(t, self.r.duration)), oops: self.oops });
+  sendResult(self, { round: self.r.index, game: state.gameNo, quality, timeMs: Math.max(0, Math.min(t, self.r.duration)), oops: self.oops, thrown: self.game.thrown?.() });
 }
 /** Tries again if the message gets lost: until it arrives, everyone waits for this player and the points are missing. */
 async function sendResult(self, body) {

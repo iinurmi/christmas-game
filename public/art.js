@@ -331,8 +331,11 @@ function photoFace(g, img, color, mood, prop, t) {
 }
 
 /** The tonttu: a bean-shaped elf with one tooth and enormous mittens, dressed as one of the CHARACTERS. */
-export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null, t = 0, character = myCharacter, face = myFace } = {}) {
-  const photo = ready(face) ? face : null;
+export function elf(g, x, y, s, opts = {}) {
+  const { color = COLORS[0], mood = 'happy', prop = null, t = 0, character = myCharacter, look = null } = opts;
+  // An elf drawn without a character is this player's, and wears this player's photo. One with its own character wears only the photo it is given.
+  const face = 'face' in opts ? opts.face : opts.character === undefined ? myFace : null;
+  const photo = !look && ready(face) ? face : null; // a funny face (`look`) shows on the drawn face, never hidden by a photo
   g.save();
   g.translate(x, y);
   g.scale(s, s);
@@ -361,8 +364,9 @@ export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null
   } else {
     box(g, -22, -24, 44, 36, 18, prop === 'soot' ? '#6d6670' : '#f7cda8');
     hat(g, color, t);
-    // face
-    if (mood === 'happy') {
+    // face (`look` draws another one)
+    if (look) look(g);
+    else if (mood === 'happy') {
       line(g, [[-14, -6], [-10, -11], [-6, -6]], INK, 3);
       line(g, [[6, -6], [10, -11], [14, -6]], INK, 3);
       g.beginPath();

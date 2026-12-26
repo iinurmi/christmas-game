@@ -113,3 +113,22 @@ test('the framed photo always covers the whole circle', () => {
     }
   }
 });
+
+test('elves with their own character never borrow this player\'s photo, and a funny face is never hidden by one', () => {
+  setMyFace(photo);
+  try {
+    let { g, drawn } = pen();
+    elf(g, 0, 0, 1, { character: 3 }); // someone else, e.g. in Family Photo
+    assert.equal(drawn.length, 0);
+    ({ g, drawn } = pen());
+    elf(g, 0, 0, 1, { character: 3, face: photo }); // a teammate with a photo
+    assert.deepEqual(drawn, [photo]);
+    ({ g, drawn } = pen());
+    let looked = 0;
+    elf(g, 0, 0, 1, { look: () => looked++ }); // pulling a face in Family Photo
+    assert.equal(drawn.length, 0);
+    assert.equal(looked, 1);
+  } finally {
+    setMyFace(null);
+  }
+});
