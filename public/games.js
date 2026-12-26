@@ -116,6 +116,19 @@ const GUIDES = {
     if (!twist) return false;
     pair(g, y, (c, x, v) => big(c, x, v, 1.7, () => mouse(c, 0, 0, 1, t)), (c, x, v) => big(c, x, v + 8, 1.6, () => kitten(c, 0, 0, 1, t)));
   },
+  delivery(g, y) {
+    [[100, true], [260, false]].forEach(([x, nice]) => {
+      face(g, x, y - 34, nice, 1.5);
+      line(g, [[x, y + 6], [x, y + 22]], '#ffd84f', 5);
+      line(g, [[x - 8, y + 15], [x, y + 24], [x + 8, y + 15]], '#ffd84f', 5);
+      if (nice) gift(g, x, y + 58, 42, COLORS[0]);
+      else twigs(g, x, y + 56, 54);
+    });
+  },
+  pekoni(g, y, twist, t) {
+    if (!twist) return false;
+    pair(g, y, (c, x, v) => big(c, x, v, 1.25, () => pekoniPic(c, 0, 0, 1, t, true)), (c, x, v) => big(c, x, v, 1.25, () => swedePic(c, 0, 0, 1, t, true)));
+  },
 };
 function big(g, x, y, s, fn) {
   g.save();
@@ -180,6 +193,11 @@ export const INFO = {
   traffic: { title: 'Christmas Traffic', verb: 'DODGE!', line: 'the traffic', change: 'Icy road!', fail: 'snow', win: 'Home for Christmas!', lose: 'Honk honk!' },
   railway: { title: "Tuomo Tonttu's Railway", verb: 'REPAIR!', line: "Tuomo Tonttu's railway", change: 'More switches!', fail: 'snow', win: 'All aboard!', lose: 'Off the rails!' },
   porridge: { title: "Elina-muori's Porridge", verb: 'ADD MILK!', line: 'for Elina-muori', change: 'The pot moves!', fail: 'snow', win: 'Creamy!', lose: 'Spilled milk!' },
+  swap: { title: 'Present Shuffle', verb: 'FOLLOW!', line: 'the star', change: 'One more present!', fail: 'soot', win: 'Eagle eyes!', lose: 'Just coal!' },
+  pekoni: { title: 'Catch Pekoni', verb: 'CHASE!', line: 'Pekoni the ham', twistLine: 'only the ham', change: 'Sneaky swedes!', fail: 'stars', win: 'Dinner is saved!', lose: 'Ham on the run!' },
+  wine: { title: 'Steady Pour', verb: 'POUR!', line: 'a full cup', twistLine: 'to the line', change: 'Mind the line!', back: 'Fill it up!', fail: 'stars', win: 'Cheers!', lose: 'Party foul!' },
+  saw: { title: 'Timber!', verb: 'SAW!', line: 'stop in time', change: 'More trees!', fail: 'stars', win: 'Clean cut!', lose: 'Flattened!' },
+  delivery: { title: 'Special Delivery', verb: 'DROP!', line: 'presents or twigs', change: 'Faster and faster!', fail: 'snow', win: 'Special delivery!', lose: 'Return to sender!' },
 };
 /** What the card says. `seenOther`: this player has already played the other version in this room. */
 export function cardText(id, twist, seenOther) {
@@ -1136,6 +1154,22 @@ function kitten(g, x, y, d, t) {
   circle(g, 13, -42, 5, '#fff');
   g.restore();
 }
+/** The Christmas ham, about 150 wide. */
+function roast(g) {
+  line(g, [[52, -4], [76, -14]], CREAM, 13);
+  circle(g, 80, -22, 8, CREAM);
+  circle(g, 84, -10, 8, CREAM);
+  g.beginPath();
+  g.ellipse(0, 0, 62, 43, 0, 0, Math.PI * 2);
+  g.fillStyle = '#c76a3f';
+  g.fill();
+  for (let i = -2; i <= 2; i++) { line(g, [[i * 20 - 12, -24], [i * 20 + 12, 24]], '#a24f2c', 3); circle(g, i * 20, i % 2 ? 12 : -10, 3.5, INK); }
+  g.beginPath();
+  g.ellipse(-45, 4, 19, 29, 0, 0, Math.PI * 2);
+  g.fillStyle = '#f2a3a0';
+  g.fill();
+  circle(g, -46, 4, 7, CREAM);
+}
 function ham(env, r) {
   const n = 11;
   const run = 2300 / env.speed;
@@ -1191,21 +1225,7 @@ function ham(env, r) {
       g.ellipse(hx, hy + 12, 88, 56, 0, 0, Math.PI * 2);
       g.fillStyle = '#e9edf7';
       g.fill();
-      big(g, hx, hy, s, () => {
-        line(g, [[52, -4], [76, -14]], CREAM, 13);
-        circle(g, 80, -22, 8, CREAM);
-        circle(g, 84, -10, 8, CREAM);
-        g.beginPath();
-        g.ellipse(0, 0, 62, 43, 0, 0, Math.PI * 2);
-        g.fillStyle = '#c76a3f';
-        g.fill();
-        for (let i = -2; i <= 2; i++) { line(g, [[i * 20 - 12, -24], [i * 20 + 12, 24]], '#a24f2c', 3); circle(g, i * 20, i % 2 ? 12 : -10, 3.5, INK); }
-        g.beginPath();
-        g.ellipse(-45, 4, 19, 29, 0, 0, Math.PI * 2);
-        g.fillStyle = '#f2a3a0';
-        g.fill();
-        circle(g, -46, 4, 7, CREAM);
-      });
+      big(g, hx, hy, s, () => roast(g));
       for (const k of guests) {
         if (t < k.at) continue;
         const age = t - k.end;
@@ -2078,5 +2098,642 @@ function porridge(env, r) {
   };
 }
 
-const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge };
+/** A present whose lid opens: `lift` goes from 0 (closed) to 1 (open). */
+function openGift(g, x, y, s, color, lift, starInside) {
+  const h = s * 0.74;
+  g.beginPath();
+  g.ellipse(x, y + h / 2 + 3, s * 0.6, s * 0.13, 0, 0, Math.PI * 2);
+  g.fillStyle = 'rgba(0,0,0,.25)';
+  g.fill();
+  if (lift > 0) {
+    box(g, x - s / 2, y - h / 2 - 4, s, 14, 3, INK);
+    const top = y - h / 2 + s * 0.3 - lift * s * 0.6;
+    if (starInside) star(g, x, top, s * 0.4, '#ffd84f');
+    else coal(g, x, top, s * 0.6);
+  }
+  box(g, x - s / 2, y - h / 2, s, h, 5, color);
+  g.fillStyle = CREAM;
+  g.fillRect(x - s * 0.08, y - h / 2, s * 0.16, h);
+  g.save();
+  g.translate(x, y - h / 2 - lift * s * 0.95);
+  g.rotate(lift * 0.16);
+  box(g, -s * 0.56, -s * 0.12, s * 1.12, s * 0.24, 5, color);
+  box(g, -s * 0.56, s * 0.06, s * 1.12, s * 0.06, 2, 'rgba(0,0,0,.16)');
+  g.fillStyle = CREAM;
+  g.fillRect(-s * 0.08, -s * 0.12, s * 0.16, s * 0.24);
+  poly(g, [[0, -s * 0.12], [-s * 0.27, -s * 0.36], [-s * 0.29, -s * 0.1]], CREAM);
+  poly(g, [[0, -s * 0.12], [s * 0.27, -s * 0.36], [s * 0.29, -s * 0.1]], CREAM);
+  g.restore();
+}
+/** Three times: see which present has the star, follow it through the swaps, and tap it. */
+function swap(env, r) {
+  const n = env.twist ? 4 : 3;
+  const gap = W / n;
+  const size = env.twist ? 62 : 74;
+  const Y = 280;
+  const CLOSE = 200 / env.speed;
+  const REVEAL = 500 / env.speed;
+  const slotX = (i) => gap * (i + 0.5);
+  const colors = shuffle(COLORS.slice(0, 6), r);
+  const stages = [380, 340, 300].map((each, k) => {
+    const first = Math.floor(r() * n);
+    const swaps = [];
+    let at = first;
+    for (let i = 0; i < (env.twist ? [4, 4, 5] : [3, 4, 4])[k]; i++) {
+      let a;
+      let b;
+      do { // the star moves in the first swap, and no swap undoes the one before
+        a = i ? Math.floor(r() * n) : first;
+        b = Math.floor(r() * n);
+      } while (a === b || (i && swaps[i - 1].includes(a) && swaps[i - 1].includes(b)));
+      swaps.push([a, b]);
+      if (at === a) at = b;
+      else if (at === b) at = a;
+    }
+    return { first, last: at, swaps, each: each / env.speed, show: (k ? 550 : 1000) / env.speed, color: colors[k] };
+  });
+  let k = 0;
+  let began = 0;
+  let pick = null;
+  const results = [];
+  const quality = () => results.filter(Boolean).length / 3;
+  const guessFrom = () => began + stages[k].show + CLOSE + stages[k].swaps.length * stages[k].each;
+  return {
+    quality,
+    down(x, y) {
+      const t = env.time();
+      if (pick || t < guessFrom() || y < Y - 110 || y > Y + 110) return;
+      pick = { slot: clamp(Math.floor(x / gap), 0, n - 1), at: t };
+      const right = pick.slot === stages[k].last;
+      results.push(right);
+      if (right) env.good();
+      else env.oops();
+      env.progress(quality());
+    },
+    update() {
+      if (!pick || env.time() < pick.at + REVEAL) return;
+      if (k === 2) return env.finish();
+      began = pick.at + REVEAL;
+      pick = null;
+      k++;
+    },
+    draw(g, t) {
+      const s = stages[k];
+      const a = t - began;
+      room(g, '#2f5d62', '#6b4630');
+      box(g, -10, Y + 36, W + 20, 26, 6, '#a8683a');
+      box(g, -10, Y + 60, W + 20, 10, 0, '#8a5530');
+      for (const x of [34, W - 56]) box(g, x, Y + 68, 22, 134, 4, '#8a5530');
+      const ids = Array.from({ length: n }, (_, i) => i); // which present is in each slot
+      const spots = [];
+      const steps = (a - s.show - CLOSE) / s.each;
+      s.swaps.forEach(([p, q], i) => {
+        const f = clamp(steps - i);
+        if (f > 0 && f < 1) {
+          const e = f * f * (3 - 2 * f);
+          const dy = Math.sin(Math.PI * f) * 58;
+          spots[p] = [slotX(p) + (slotX(q) - slotX(p)) * e, Y - dy];
+          spots[q] = [slotX(q) + (slotX(p) - slotX(q)) * e, Y + dy * 0.7];
+        } else if (f === 1) [ids[p], ids[q]] = [ids[q], ids[p]];
+      });
+      const lift = clamp(1 - (a - s.show) / CLOSE);
+      ids.map((id, slot) => ({ id, slot, at: spots[slot] || [slotX(slot), Y] })).sort((p, q) => p.at[1] - q.at[1]).forEach(({ id, slot, at }) => {
+        const open = pick && (slot === pick.slot || slot === s.last) ? clamp((t - pick.at) / 130) : lift;
+        openGift(g, ...at, size, s.color, open, id === s.first);
+      });
+      const asking = !pick && t >= guessFrom();
+      const word = pick ? (results.at(-1) ? 'Yes!' : 'Coal!') : lift > 0 ? 'Remember the star' : asking ? 'Where is it?' : '';
+      if (word) fitText(g, word, W / 2, 112, pick ? 54 : 34, W - 40, pick && !results.at(-1) ? '#ffb3ab' : '#ffd84f', { outline: INK });
+      if (asking) for (let i = 0; i < n; i++) text(g, '?', slotX(i), Y - size * 0.95 + Math.sin(t / 130 + i) * 4, 30, '#ffd84f', { outline: INK });
+      for (let i = 0; i < 3; i++) {
+        circle(g, W / 2 - 34 + i * 34, 484, 12, 'rgba(0,0,0,.3)');
+        if (i < results.length) mark(g, results[i], W / 2 - 34 + i * 34, 484, 12);
+      }
+    },
+  };
+}
+
+/** Legs, arms and a hat, for food that runs away. The body goes on top of the legs. */
+function runaway(g, x, y, d, t, moving, body) {
+  const run = moving ? Math.sin(t / 38) * 13 : 0;
+  g.beginPath();
+  g.ellipse(x, y + 45, 34, 7, 0, 0, Math.PI * 2);
+  g.fillStyle = 'rgba(0,0,0,.22)';
+  g.fill();
+  big(g, x, y - Math.abs(run) * 0.4, 1, () => {
+    g.scale(d, 1);
+    line(g, [[-12, 20], [-12 + run, 40], [-4 + run, 41]], INK, 6);
+    line(g, [[12, 20], [12 - run, 40], [20 - run, 41]], INK, 6);
+    line(g, [[-26, 2], [-43, moving ? -14 : 10]], INK, 5);
+    body();
+    line(g, [[28, 4], [44, moving ? -14 : -4]], INK, 5);
+    for (const e of [3, 20]) { circle(g, e, -7, 7, '#fff'); circle(g, e + 2, -7, 3.2, INK); }
+    if (moving) circle(g, 13, 9, 5, INK);
+    else { box(g, 6, 5, 15, 5, 2.5, INK); box(g, 11, 7, 8, 10, 4, '#ff8d9a'); } // sticks its tongue out
+    poly(g, [[-13, -23], [18, -25], [-10, -53]], '#d8433d');
+    line(g, [[-13, -24], [18, -26]], '#fff', 8);
+    circle(g, -11, -53, 6, '#fff');
+  });
+}
+const pekoniPic = (g, x, y, d, t, moving) => runaway(g, x, y, d, t, moving, () => big(g, 0, 0, 0.62, () => roast(g)));
+const swedePic = (g, x, y, d, t, moving) => runaway(g, x, y, d, t, moving, () => {
+  circle(g, 0, 0, 31, '#e6c15c');
+  g.beginPath();
+  g.arc(0, 0, 31, Math.PI * 1.08, Math.PI * 1.92);
+  g.fillStyle = '#8b4a8f';
+  g.fill();
+  line(g, [[-20, 18], [-8, 21]], '#b9923a', 3);
+});
+/** Pekoni the ham runs around the kitchen. Three taps catch it, and each one makes it faster. A near miss scares it off. */
+function pekoni(env, r) {
+  const NEED = 3;
+  const SAFE = 420; // after a tap it cannot be hit again for this long
+  const DISH = 650;
+  const REACH = 46;
+  const runner = (swede) => {
+    const stops = [];
+    while (stops.length < 60) {
+      const p = [48 + r() * (W - 96), 150 + r() * 285];
+      if (!stops.length || dist(...p, ...stops.at(-1)) > 120) stops.push(p);
+    }
+    return { swede, stops, i: 0, from: stops[0], to: stops[0], at: 0, dash: 1, d: 1, hit: -9999 };
+  };
+  const all = [runner(false), ...(env.twist ? [runner(true), runner(true)] : [])];
+  const ham = all[0];
+  let hits = 0;
+  let wrong = 0;
+  let caught = null;
+  let tap = { at: -9999, x: 0, y: 0 };
+  const pace = () => env.speed * (env.twist ? 1.1 : 1) * (1 + hits * 0.14);
+  const place = (k, t) => {
+    const p = clamp((t - k.at) / k.dash);
+    const e = p * (2 - p);
+    return [k.from[0] + (k.to[0] - k.from[0]) * e, k.from[1] + (k.to[1] - k.from[1]) * e];
+  };
+  const go = (k, t) => {
+    k.from = place(k, t);
+    k.i = (k.i + 1) % k.stops.length;
+    k.to = k.stops[k.i];
+    k.at = t;
+    k.dash = Math.max(150, dist(...k.from, ...k.to) / (0.36 * pace()));
+    k.d = k.to[0] < k.from[0] ? -1 : 1;
+  };
+  const quality = () => clamp(hits / NEED - wrong * 0.05);
+  return {
+    quality,
+    down(x, y) {
+      if (caught) return;
+      const t = env.time();
+      tap = { at: t, x, y };
+      const near = (k) => dist(x, y, ...place(k, t));
+      if (near(ham) < REACH) { // also when a swede is in front of it
+        if (t < ham.hit + SAFE) return;
+        hits++;
+        ham.hit = t;
+        env.good();
+        env.progress(quality());
+        if (hits === NEED) caught = { at: t, spot: place(ham, t) };
+        else go(ham, t);
+        return;
+      }
+      wrong++;
+      env.oops();
+      env.progress(quality());
+      for (const k of all) if (near(k) < 115) { if (k.swede && near(k) < REACH) k.hit = t; go(k, t); }
+    },
+    update(t) {
+      if (caught) { if (t >= caught.at + DISH) env.finish(); return; }
+      for (const k of all) if (t >= k.at + k.dash + 430 / pace()) go(k, k.at + k.dash + 430 / pace());
+    },
+    draw(g, t) {
+      g.fillStyle = '#cfe3d4';
+      g.fillRect(0, 0, W, H);
+      g.fillStyle = '#b5d1bf';
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 6; x++) if ((x + y) % 2) g.fillRect(x * 60, 90 + y * 60, 60, 60);
+      g.fillStyle = '#d98f5c';
+      g.fillRect(0, 0, W, 62);
+      box(g, -10, 56, W + 20, 14, 0, '#fff4dd');
+      box(g, -10, 68, W + 20, 28, 0, '#a8683a');
+      for (let i = 0; i < 4; i++) circle(g, 45 + i * 90, 82, 4, '#ffd84f');
+      box(g, 130, 22, 100, 74, 8, '#4c5570'); // the empty oven
+      box(g, 142, 44, 76, 40, 6, '#ffae2e');
+      box(g, 142, 32, 76, 5, 2, '#a9b4cd');
+      if (caught) {
+        const a = clamp((t - caught.at) / 260);
+        const [x, y] = [caught.spot[0] + (W / 2 - caught.spot[0]) * a, caught.spot[1] + (270 - caught.spot[1]) * a - Math.sin(a * Math.PI) * 70];
+        g.beginPath();
+        g.ellipse(W / 2, 310, 112, 40, 0, 0, Math.PI * 2);
+        g.fillStyle = '#fff';
+        g.fill();
+        big(g, x, y, 1 + a * 0.6, () => pekoniPic(g, 0, 0, 1, t, a < 1));
+        text(g, 'GOT IT!', W / 2, 420, 50, '#ffd84f', { outline: INK });
+      } else {
+        for (const k of [...all].sort((p, q) => place(p, t)[1] - place(q, t)[1])) {
+          const [x, y] = place(k, t);
+          const moving = t < k.at + k.dash;
+          (k.swede ? swedePic : pekoniPic)(g, x, y, k.d, t, moving);
+          if (moving) for (let i = 1; i < 4; i++) circle(g, x - k.d * (30 + i * 13), y + 40 - ((t / 18 + i * 7) % 12), 7 - i, 'rgba(255,255,255,.7)');
+          if (t < k.hit + SAFE) text(g, k.swede ? 'Swede!' : 'OINK!', x, y - 72, 28, k.swede ? '#ffb3ab' : '#ffd84f', { outline: INK });
+        }
+      }
+      const age = t - tap.at;
+      if (age < 200) {
+        g.beginPath();
+        g.arc(tap.x, tap.y, 14 + age * 0.13, 0, Math.PI * 2);
+        g.strokeStyle = `rgba(27,33,69,${0.7 * (1 - age / 200)})`;
+        g.lineWidth = 5;
+        g.stroke();
+      }
+      for (let i = 0; i < NEED; i++) {
+        circle(g, W / 2 - 34 + i * 34, 488, 12, 'rgba(27,33,69,.25)');
+        if (i < hits) mark(g, true, W / 2 - 34 + i * 34, 488, 12);
+      }
+    },
+  };
+}
+
+/** Hold to pour, let go to stop. The cup is solid, so its size is the only clue to how long that takes. */
+function wine(env, r) {
+  const REVEAL = 850 / env.speed;
+  const FLOOR = 452;
+  const EDGE = 1.03; // a little above the rim still holds
+  const lines = shuffle([0.4, 0.55, 0.7, 0.8], r);
+  const cups = shuffle([850, 1350, 2000], r).map((base, i) => {
+    const full = base * (0.88 + r() * 0.24); // ms of pouring at normal speed
+    const k = Math.sqrt(full / 2000); // the area drawn matches what fits in
+    return { full: full / env.speed, w: 132 * k, h: 176 * k, aim: env.twist ? lines[i] : 1, wine: 0, done: null };
+  });
+  let i = 0;
+  let since = null; // when the pouring started
+  const level = (c, t) => c.wine + (c === cups[i] && since !== null ? Math.max(0, t - since) / c.full : 0);
+  const score = (c, t) => {
+    const f = level(c, t);
+    if (!f) return 0;
+    if (f > EDGE) return clamp(0.4 - (f - EDGE) * 1.5) * (env.twist ? 0.5 : 1); // spilled
+    if (env.twist) return clamp(1 - (Math.abs(f - c.aim) - 0.05) / 0.22);
+    return clamp(1 - (0.94 - f) / 0.55);
+  };
+  const total = (t) => clamp(cups.reduce((sum, c) => sum + score(c, t), 0) / 3);
+  const start = () => { if (since === null && !cups[i].done) { since = env.time(); env.sfx('swish'); } };
+  const stop = (t) => {
+    if (since === null) return;
+    const c = cups[i];
+    c.wine = level(c, t);
+    since = null;
+    if (c.wine * c.full < 90) return; // just a drip from a quick tap: go on
+    c.done = { at: t, score: score(c, t) };
+    if (c.done.score >= 0.5) env.good();
+    else env.oops();
+    env.progress(total(t));
+  };
+  const letGo = () => { const t = env.time(); if (t < env.duration) stop(t); };
+  return {
+    quality: () => total(Math.min(env.time(), env.duration)),
+    down: start,
+    up: letGo,
+    key: start,
+    keyUp: letGo,
+    update(t) {
+      const c = cups[i];
+      if (since !== null && level(c, t) > 1.35) stop(t);
+      if (!c.done || t < c.done.at + REVEAL) return;
+      if (i === 2) env.finish();
+      else i++;
+    },
+    draw(g, t) {
+      const c = cups[i];
+      const f = level(c, t);
+      const pouring = since !== null;
+      const top = FLOOR - 40 - c.h;
+      const x = W / 2;
+      room(g, '#4a3563', '#3a2438');
+      box(g, -10, FLOOR, W + 20, 80, 0, '#f4ead6'); // the tablecloth
+      for (let k = 0; k < 13; k++) circle(g, k * 30, FLOOR + 3, 9, k % 2 ? '#d8433d' : '#37a878');
+      if (f > EDGE) {
+        g.beginPath();
+        g.ellipse(x, FLOOR + 12, 50 + Math.min(0.4, f - 1) * 260, 13, 0, 0, Math.PI * 2);
+        g.fillStyle = '#8f1f3d';
+        g.fill();
+      }
+      // the cup: a solid goblet that turns into glass once the pouring stops
+      const clear = Boolean(c.done);
+      const metal = clear ? 'rgba(255,255,255,.35)' : '#d9a83a';
+      box(g, x - 7, FLOOR - 42, 14, 38, 3, metal);
+      box(g, x - c.w * 0.36, FLOOR - 8, c.w * 0.72, 12, 6, metal);
+      if (pouring) line(g, [[x, 116], [x + Math.sin(t / 40) * 1.5, top + 4]], '#8f1f3d', 10);
+      const round = c.w * 0.2;
+      if (clear) {
+        g.save();
+        g.beginPath();
+        g.roundRect(x - c.w / 2, top, c.w, c.h, [4, 4, round, round]);
+        g.fillStyle = 'rgba(255,255,255,.2)';
+        g.fill();
+        g.clip();
+        const up = c.h * Math.min(1, f) * clamp((t - c.done.at) / 160);
+        g.fillStyle = '#a3264a';
+        g.fillRect(x - c.w / 2, top + c.h - up, c.w, up);
+        g.fillStyle = 'rgba(255,255,255,.25)';
+        g.fillRect(x - c.w * 0.38, top, c.w * 0.1, c.h);
+        g.restore();
+        g.beginPath();
+        g.roundRect(x - c.w / 2, top, c.w, c.h, [4, 4, round, round]);
+        g.strokeStyle = '#fff';
+        g.lineWidth = 4;
+        g.stroke();
+      } else {
+        box(g, x - c.w / 2, top, c.w, c.h, [4, 4, round, round], '#d9a83a');
+        box(g, x - c.w * 0.38, top + 12, c.w * 0.1, c.h - 30, 4, 'rgba(255,255,255,.4)');
+        box(g, x - c.w / 2 - 4, top - 5, c.w + 8, 12, 6, '#f2cc66');
+        if (!env.twist) ornament(g, 'star', x, top + c.h * 0.52, c.w * 0.2);
+      }
+      if (f > EDGE) for (const d of [-1, 1]) line(g, [[x + d * (c.w / 2 - 6), top], [x + d * (c.w / 2 + 4), top + 6], [x + d * (c.w / 2 + 4), FLOOR + 6]], '#a3264a', 8);
+      if (env.twist) { // stop here
+        const y = top + c.h * (1 - c.aim);
+        line(g, [[x - c.w / 2 - 8, y], [x + c.w / 2 + 8, y]], INK, 8);
+        line(g, [[x - c.w / 2 - 8, y], [x + c.w / 2 + 8, y]], '#fff', 4);
+        for (const d of [-1, 1]) poly(g, [[x + d * (c.w / 2 + 12), y], [x + d * (c.w / 2 + 30), y - 11], [x + d * (c.w / 2 + 30), y + 11]], '#ffd84f');
+      }
+      // the bottle, with its mouth right above the cup
+      g.save();
+      g.translate(x, 112);
+      g.rotate(pouring ? -2.1 : -1.25);
+      if (!pouring) g.translate(0, 12);
+      box(g, -9, 0, 18, 50, 4, '#1f5a3d');
+      box(g, -11, 0, 22, 12, 4, '#d8433d');
+      box(g, -26, 42, 52, 112, 14, '#1f5a3d');
+      box(g, -26, 74, 52, 50, 3, CREAM);
+      ornament(g, 'heart', 0, 99, 13);
+      g.restore();
+      if (c.done) {
+        const s = c.done.score;
+        const word = f > EDGE ? 'Spilled!' : s > 0.95 ? 'Perfect!' : f < c.aim ? (s >= 0.5 ? 'Almost!' : 'Too little!') : 'Too much!';
+        fitText(g, word, x, 40, 46, W - 90, s >= 0.5 ? '#ffd84f' : '#ffb3ab', { outline: INK });
+      } else if (!i && !pouring) {
+        text(g, 'Hold to pour', x, 40, 32, '#ffd84f', { outline: INK });
+        finger(g, x + 70, FLOOR - 90, t % 1200 > 300);
+      }
+      cups.forEach((k, n) => {
+        circle(g, x - 34 + n * 34, 490, 12, 'rgba(27,33,69,.22)');
+        if (k.done) mark(g, k.done.score >= 0.5, x - 34 + n * 34, 490, 12);
+      });
+    },
+  };
+}
+
+/** Rub to saw and lift the finger to stop. After the first creak the trunk goes on cracking by itself, so waiting is no way out. */
+function saw(env, r) {
+  const n = env.twist ? 3 : 2;
+  const X = 212; // the trunk
+  const CUT = 412;
+  const RUB = 2500; // how far the finger moves to saw through a whole trunk
+  const FALL = 800 / env.speed;
+  const TOP = 1500 / env.speed; // nobody saws through a whole trunk faster than this
+  const trees = Array.from({ length: n }, () => {
+    const aim = 0.62 + r() * 0.22;
+    return {
+      aim, creak: aim - 0.17, snap: aim + (env.twist ? 0.06 : 0.09), w: env.twist ? 104 + r() * 44 : 136,
+      hard: env.twist ? 0.8 + r() * 0.6 : 1, // some wood is softer
+      cut: 0, broke: null, done: null,
+    };
+  });
+  let i = 0;
+  let last = 0;
+  let from = null;
+  let rubbed = 0;
+  let blade = 0;
+  let stroke = -9999;
+  const quality = () => clamp(trees.reduce((sum, k) => sum + (k.done ? k.done.score : 0.2 * clamp(k.cut / k.creak)), 0) / n);
+  /** Stopping right on the mark is worth 1. Getting crushed still gives points: more if the saw stopped soon after the snap. */
+  const judge = (k) => (k.broke === null ? clamp(1 - (Math.abs(k.cut - k.aim) - 0.025) / 0.24, 0.2) : clamp(0.5 - (k.cut - k.snap) * 2.5, 0.15));
+  const stop = (t) => {
+    const k = trees[i];
+    from = null;
+    rubbed = 0;
+    if (k.done || (k.broke === null && k.cut < k.creak)) return; // still solid: take a new grip and go on
+    k.done = { at: t, score: judge(k), crushed: k.broke !== null };
+    if (k.done.crushed || k.done.score < 0.5) env.oops();
+    else env.good();
+    env.progress(quality());
+  };
+  return {
+    quality,
+    down(x, y) { from = [x, y]; },
+    move(x, y) {
+      if (!from) return;
+      rubbed += Math.abs(x - from[0]);
+      blade = clamp(blade + x - from[0], -34, 34);
+      from = [x, y];
+    },
+    up() { if (env.time() < env.duration) stop(env.time()); },
+    key(d) { // on a computer: left and right in turn, and a short pause stops
+      if (d !== 'left' && d !== 'right') return;
+      const to = d === 'left' ? -34 : 34;
+      if (blade !== to) rubbed += 110;
+      blade = to;
+      stroke = env.time();
+    },
+    update(t) {
+      const dt = clamp(t - last, 0, 100);
+      last = t;
+      const k = trees[i];
+      if (k.done) {
+        rubbed = 0;
+        if (t < k.done.at + FALL) return;
+        if (i === n - 1) env.finish();
+        else i++;
+        return;
+      }
+      const before = k.cut;
+      const bite = Math.min(rubbed, (dt / TOP) * RUB);
+      rubbed = Math.min(rubbed - bite, 130);
+      k.cut += (bite / RUB) * k.hard;
+      if (k.cut >= k.creak) k.cut += (dt / 1000) * 0.13 * env.speed;
+      if (before < k.creak && k.cut >= k.creak) env.sfx('swish');
+      if (k.broke === null && k.cut >= k.snap) k.broke = t;
+      env.progress(quality());
+      if (k.broke !== null && t >= k.broke + 200) stop(t);
+      else if (stroke > -9999 && t > stroke + 260) { stroke = -9999; stop(t); }
+    },
+    draw(g, t) {
+      const k = trees[i];
+      const age = k.done ? clamp((t - k.done.at) / FALL) : 0;
+      const creaking = !k.done && k.cut >= k.creak;
+      night(g, t, 420);
+      for (const [x, s] of [[30, 0.5], [92, 0.35], [318, 0.55]]) for (const h of [0, 40, 80]) poly(g, [[x, 420 - (190 - h) * s], [x + (70 - h * 0.4) * s, 420 - (70 - h) * s], [x - (70 - h * 0.4) * s, 420 - (70 - h) * s]], '#22406a');
+      const left = X - k.w / 2;
+      const good = k.done && !k.done.crushed;
+      // stump
+      box(g, left, CUT, k.w, 46, 4, '#8a5a34');
+      for (const d of [0.25, 0.6]) line(g, [[left + k.w * d, CUT + 14], [left + k.w * d, CUT + 38]], '#6f4526', 3);
+      if (k.done && k.done.score > 0) box(g, left, CUT - 3, k.w, 7, 3, '#e8c48d');
+      const lean = k.cut > k.creak ? (k.cut - k.creak) * 0.35 : 0;
+      const fall = age ? Math.min(1, age * 1.7) ** 2 * 1.5 : 0;
+      const turn = k.done ? (good ? lean + fall : -lean - fall) : k.broke === null ? lean + (creaking ? Math.sin(t / 28) * 0.012 : 0) : -0.05;
+      const flat = k.done?.crushed && age > 0.45;
+      elf(g, 58, flat ? 420 : 380, 0.72, { color: env.color, mood: creaking || k.broke !== null ? 'sad' : 'happy', prop: flat ? 'stars' : null, t: good ? t : 0 });
+      // the tree turns around the uncut side
+      g.save();
+      g.translate(good || !k.done ? left + k.w : left, CUT);
+      g.rotate(turn);
+      g.translate(-(good || !k.done ? left + k.w : left), -CUT);
+      box(g, left, 270, k.w, CUT - 270, 4, '#9a6238');
+      for (const d of [0.2, 0.5, 0.78]) line(g, [[left + k.w * d, 312], [left + k.w * d, CUT - 14]], '#7a4a2a', 3);
+      for (const [y, w, c] of [[300, 122, '#1f7a4d'], [226, 100, '#279460'], [158, 76, '#33ad73']]) poly(g, [[X, y - 120], [X + w, y], [X - w, y]], c);
+      for (const [x, y, c] of [[-60, 276, 0], [10, 268, 3], [66, 282, 2], [-32, 204, 5], [38, 208, 0], [0, 140, 3]]) circle(g, X + x, y, 8, COLORS[c]);
+      star(g, X, 40, 17, '#ffd84f');
+      if (creaking) for (let j = 0; j < 4; j++) circle(g, X - 90 + j * 60, 310 + ((t / 4 + j * 33) % 80), 3.5, '#fff');
+      g.restore();
+      if (!k.done) {
+        // where to stop: gold is good, red is too far
+        const at = (c) => left + k.w * Math.min(1, c);
+        box(g, left, CUT - 5, k.w * Math.min(1, k.cut), 9, 3, INK);
+        box(g, at(k.aim - 0.06), CUT + 9, k.w * (k.snap - k.aim + 0.06), 13, 3, '#ffd84f');
+        box(g, at(k.snap), CUT + 9, left + k.w - at(k.snap), 13, 3, '#ff5a4e');
+        const tip = left + k.w * Math.min(1, k.cut);
+        poly(g, [[tip, CUT - 5], [tip, CUT + 5], [tip - 142 + blade, CUT + 14], [tip - 142 + blade, CUT - 12]], '#d5dcea');
+        for (let j = 0; j < 9; j++) { const x = tip - 10 - j * 14; poly(g, [[x, CUT + 5 + j], [x - 10, CUT + 5 + j], [x - 5, CUT + 13 + j]], '#a9b4cd'); }
+        box(g, tip - 172 + blade, CUT - 20, 36, 42, 10, '#d8433d');
+        if (Math.abs(rubbed) > 5) for (let j = 0; j < 6; j++) circle(g, left - 4 - ((t / 5 + j * 11) % 40), CUT + 8 + ((t / 3 + j * 17) % 44), 3, '#e8c48d');
+      }
+      if (k.done) fitText(g, good ? (k.done.score > 0.95 ? 'Perfect!' : k.done.score >= 0.5 ? 'TIMBER!' : 'Too early!') : 'SPLAT!', W / 2, 72, 58, W - 40, good && k.done.score >= 0.5 ? '#ffd84f' : '#ffb3ab', { outline: INK });
+      else if (creaking) text(g, 'CREAK!', W / 2, 72, 52 + Math.sin(t / 40) * 4, '#ffd84f', { outline: INK });
+      else if (!i && k.cut < 0.25) { text(g, 'Rub to saw', W / 2, 72, 34, '#ffd84f', { outline: INK }); if (!from) swipeHint(g, 474, 60, t); }
+      if (creaking && !i) text(g, 'Lift on gold', W / 2, 122, 26, CREAM, { outline: INK });
+      trees.forEach((q, j) => {
+        circle(g, W - 28 - (n - 1 - j) * 32, 498, 11, 'rgba(27,33,69,.22)');
+        if (q.done) mark(g, q.done.score >= 0.5, W - 28 - (n - 1 - j) * 32, 498, 11);
+      });
+    },
+  };
+}
+
+function twigs(g, x, y, s) {
+  for (const [a, b] of [[-0.3, -0.5], [0.05, -0.62], [0.36, -0.46]]) {
+    line(g, [[x - a * s * 0.4, y + s * 0.5], [x + a * s, y + b * s]], '#a8683a', s * 0.12);
+    line(g, [[x + a * s * 0.45, y + b * s * 0.3], [x + a * s * 0.45 + s * 0.2, y + b * s * 0.75]], '#c98a52', s * 0.08);
+  }
+  line(g, [[x - s * 0.17, y + s * 0.18], [x + s * 0.17, y + s * 0.18]], '#e4504a', s * 0.14);
+}
+/** Santa flies over the children. Things fall straight down while the ground rolls by, so let go a little early. */
+function delivery(env, r) {
+  const n = env.twist ? 9 : 8;
+  const SX = 96; // the sleigh stays here and the world moves
+  const GROUND = 384;
+  const FALL = 330;
+  const COOL = 260;
+  const NEAR = 58; // further away than this is a miss
+  const first = 1700 / env.speed + 300;
+  const last = env.duration - 700;
+  const boost = env.twist ? 1.9 : 0; // the harder one is almost three times as fast at the end
+  const raw = (t) => t + (boost * t * t) / (2 * env.duration);
+  const v = ((n - 1) * 152) / (raw(last) - raw(first));
+  const travel = (t) => raw(t) * v;
+  const naughty = shuffle(Array.from({ length: n }, (_, i) => i % 2 === 1), r);
+  const kids = naughty.map((bad, i) => ({ bad, x: travel(first) + i * 152 + (i && i < n - 1 ? (r() - 0.5) * 44 : 0), got: null }));
+  const drops = [];
+  let strays = 0;
+  let pressed = [-9999, -9999];
+  const quality = () => clamp(kids.reduce((sum, k) => sum + (k.got?.score || 0), 0) / n - strays * 0.03);
+  const drop = (twig) => {
+    const t = env.time();
+    if (drops.length && t < drops.at(-1).at + COOL) return;
+    drops.push({ twig, at: t, landed: false });
+    pressed[twig ? 1 : 0] = t;
+    env.sfx('swish');
+  };
+  return {
+    quality,
+    down: (x) => drop(x > W / 2),
+    key: (d) => { if (d === 'left' || d === 'right') drop(d === 'right'); },
+    update(t) {
+      for (const d of drops) {
+        const at = d.at + FALL;
+        if (d.landed || t < at) continue;
+        d.landed = true;
+        d.x = travel(at);
+        const kid = kids.filter((k) => !k.got).sort((a, b) => Math.abs(a.x - d.x) - Math.abs(b.x - d.x))[0];
+        const off = kid ? Math.abs(kid.x - d.x) : 999;
+        if (off > NEAR) { strays++; d.stray = true; env.oops(); } else {
+          const right = kid.bad === d.twig;
+          kid.got = { at, right, twig: d.twig, score: right ? clamp(1 - (off - 18) / 56) : 0 };
+          if (right) env.good();
+          else env.oops();
+        }
+        env.progress(quality());
+      }
+      if (kids.every((k) => k.got || travel(t) > k.x + NEAR) && drops.every((d) => d.landed)) env.finish();
+    },
+    draw(g, t) {
+      const dist0 = travel(t);
+      const roll = (gap, count, speed, i) => ((((i * gap - dist0 * speed) % (gap * count)) + gap * count) % (gap * count)) - gap;
+      night(g, t, 380);
+      for (let i = 0; i < 6; i++) { // hills, then houses
+        const x = roll(110, 6, 0.25, i);
+        poly(g, [[x - 90, 392], [x, 262 + (i % 3) * 22], [x + 90, 392]], '#2c3c78');
+      }
+      for (let i = 0; i < 5; i++) {
+        const x = roll(150, 5, 0.6, i);
+        box(g, x - 38, 312, 76, 74, 3, ['#8d3b4a', '#3f6f73', '#7a5a2e'][i % 3]);
+        poly(g, [[x - 48, 316], [x, 276], [x + 48, 316]], '#e8effc');
+        for (const d of [-18, 18]) box(g, x + d - 9, 332, 18, 20, 3, '#ffd84f');
+      }
+      g.fillStyle = '#e8effc';
+      g.fillRect(0, GROUND + 4, W, H);
+      for (const k of kids) {
+        const x = SX + k.x - dist0;
+        if (x < -50 || x > W + 50) continue;
+        const age = k.got ? t - k.got.at : 0;
+        const joy = k.got?.right && !k.bad ? Math.abs(Math.sin(age / 80)) * 14 : 0;
+        poly(g, [[x - 14, GROUND - 30 - joy], [x + 14, GROUND - 30 - joy], [x + 22, GROUND + 6 - joy], [x - 22, GROUND + 6 - joy]], k.bad ? '#6b4a8f' : '#37a878');
+        face(g, x, GROUND - 44 - joy, !k.bad, 1.15);
+        if (!k.got) continue;
+        if (k.got.twig) twigs(g, x + 24, GROUND - 8, 34);
+        else gift(g, x + 24, GROUND - 8, 26, '#e4504a');
+        if (age < 700) text(g, !k.got.right ? 'Wrong!' : k.got.score > 0.95 ? 'Perfect!' : k.got.score >= 0.5 ? 'Good!' : 'Close!', clamp(x, 56, W - 56), GROUND - 106 - age * 0.03, 26, k.got.right ? '#ffd84f' : '#ffb3ab', { outline: INK });
+      }
+      line(g, [[SX, 158], [SX, GROUND]], 'rgba(255,216,79,.35)', 2);
+      for (const d of drops) {
+        if (d.landed) {
+          if (d.stray && t < d.at + FALL + 900) { const x = SX + d.x - dist0; if (d.twig) twigs(g, x, GROUND - 4, 30); else gift(g, x, GROUND - 4, 24, '#e4504a'); }
+          continue;
+        }
+        const p = (t - d.at) / FALL;
+        const y = 150 + (GROUND - 40 - 150) * p * p;
+        if (d.twig) twigs(g, SX, y, 40);
+        else gift(g, SX, y, 30, '#e4504a');
+      }
+      // Santa, his sleigh and two reindeer
+      const y = 112 + Math.sin(t / 190) * 6;
+      line(g, [[SX + 40, y + 8], [SX + 205, y - 4]], '#ffd84f', 3);
+      for (const [x, k] of [[SX + 104, 0], [SX + 178, 2]]) {
+        const dy = y + 2 + Math.sin(t / 130 + k) * 4;
+        for (const [a, b] of [[-18, 0], [-10, 2], [14, 1], [21, 3]]) line(g, [[x + a, dy + 8], [x + a + Math.sin(t / 70 + b * 1.6) * 11, dy + 31]], '#7d4e2f', 5);
+        g.beginPath();
+        g.ellipse(x, dy, 29, 14, 0, 0, Math.PI * 2);
+        g.fillStyle = '#a86f45';
+        g.fill();
+        line(g, [[x + 22, dy - 4], [x + 33, dy - 24]], '#a86f45', 11);
+        circle(g, x + 38, dy - 27, 9, '#a86f45');
+        circle(g, x + 48, dy - 24, 4, k ? '#ff5a4e' : INK);
+        circle(g, x + 39, dy - 30, 2, INK);
+        line(g, [[x + 32, dy - 34], [x + 27, dy - 50], [x + 19, dy - 54]], '#e8cfa4', 3);
+        line(g, [[x + 28, dy - 45], [x + 37, dy - 53]], '#e8cfa4', 3);
+      }
+      santa(g, SX - 4, y - 18, 0.72);
+      poly(g, [[SX - 50, y - 6], [SX + 34, y + 2], [SX + 44, y + 28], [SX - 38, y + 28]], '#e4504a');
+      line(g, [[SX - 48, y + 38], [SX + 44, y + 38], [SX + 56, y + 24]], '#f0b434', 5);
+      // the two buttons
+      [[8, '#37a878'], [184, '#6b4a8f']].forEach(([x, color], i) => {
+        const down = t < pressed[i] + 130 ? 3 : 0;
+        box(g, x, 428, 168, 76, 14, INK);
+        box(g, x, 422 + down, 168, 76, 14, color);
+        face(g, x + 46, 464 + down, !i, 1);
+        if (i) twigs(g, x + 118, 460 + down, 50);
+        else gift(g, x + 118, 464 + down, 38, '#e4504a');
+      });
+    },
+  };
+}
+
+const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine, saw, delivery };
 export const makeGame = (id, env) => MAKERS[id](env, seeded(env.seed));

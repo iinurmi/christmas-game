@@ -36,6 +36,11 @@ export const GAMES = {
   traffic: { ms: 8500, minMs: 3000, timed: false },
   railway: { ms: 10500, minMs: 1500, timed: true }, // includes the train's 1.3 second lap
   porridge: { ms: 9000, minMs: 1300, timed: true },
+  swap: { ms: 10500, minMs: 4500, timed: true }, // most of it is watching three shuffles
+  pekoni: { ms: 8500, minMs: 1300, timed: true },
+  wine: { ms: 10000, minMs: 1800, timed: false },
+  saw: { ms: 10000, minMs: 1500, timed: true },
+  delivery: { ms: 9500, minMs: 3000, timed: false },
 };
 
 export function cleanName(input) {

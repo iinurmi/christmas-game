@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Timber!**, a new challenge: rub to saw down Christmas trees and lift your finger in time. If a tree falls on you, you still get some points, and the next tree gives a new chance.
+- **Special Delivery**, a new challenge: Santa flies over the children. Drop presents to the nice ones and twigs to the naughty ones, and aim a little ahead. In the harder version he gets faster and faster.
+- **3 more new challenges** (27 in total): **Present Shuffle** (follow the star present through three quick shuffles), **Catch Pekoni** (three taps catch the runaway Christmas ham, and swedes in disguise join the harder version) and **Steady Pour** (hold to pour wine into a solid cup, and let go before it spills).
 - **Choose the challenges:** the host can tap "Challenges" in the lobby or after a game to pick which ones can come up. A game is still 10 rounds, so with fewer than 10 picked, some repeat (never twice in a row, unless only one is picked).
 - **Podium at the end:** 3rd, 2nd and 1st place are revealed one by one, each with their own trophy: a bronze gingerbread elf, a silver bell and a golden star cup. Then everyone's scores show. Tap to skip on your own phone. The totals stay hidden after the last round, so nobody knows the winner before.
 - **No accidental zoom or page change on phones:** double taps, pinches and pull-to-refresh do nothing, and swiping back during a game keeps you in the game.
