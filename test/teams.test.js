@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRounds, settleTeams, teamPoints } from '../src/logic.js';
+import { buildRounds, livePoints, settleTeams, shuffleTeams, teamPoints } from '../src/logic.js';
+import { makeGame } from '../public/games.js';
 import { drawPodium, podiumLength } from '../public/podium.js';
-import { FAST, startApp } from './helpers.js';
+import { FAST, sleep, startApp } from './helpers.js';
 
 const people = (n, bots = 0) => Array.from({ length: n }, (_, i) => ({ id: i, team: null, bot: i >= n - bots, joined: i }));
 const sizes = (players) => Object.values(Object.groupBy(players, (p) => p.team)).map((x) => x.length).sort().join('');
@@ -129,4 +130,124 @@ test('the podium shows team names', () => {
   const teams = [2, 3].map((n, i) => ({ name: `Team ${i}`, members: people(n).map((p) => ({ color: i, character: p.id })) }));
   drawPodium(g, teams, podiumLength(2) - 1, 0);
   assert.ok(words.has('Team 0') && words.has('Team 1'));
+});
+
+const TUG = { game: 'tug', times: 1, duration: 9000 };
+test('tug: only in team games, always there when chosen, and never with a best or lowest rule', () => {
+  for (let i = 0; i < 300; i++) {
+    assert.ok(buildRounds().every((r) => r.game !== 'tug'));
+    const rounds = buildRounds(Math.random, undefined, true);
+    assert.equal(new Set(rounds.map((r) => r.game)).size, 10);
+    assert.equal(rounds.filter((r) => r.game === 'tug').length, 1);
+    assert.ok(!rounds.find((r) => r.game === 'tug').rule);
+  }
+  for (const games of [['tug'], ['tug', 'drop'], ['tug', 'drop', 'roof']]) {
+    const rounds = buildRounds(Math.random, games, true);
+    assert.equal(rounds.length, 10);
+    assert.ok(rounds.every((r) => r.game !== 'tug' || !r.rule));
+  }
+});
+
+test('tug: the strongest team gets full points and the others up to 70', () => {
+  assert.deepEqual(livePoints(TUG, [0.6, 0.3, 0]), [100, 35, 0]);
+  assert.deepEqual(livePoints({ ...TUG, times: 3 }, [0.5, 0.5]), [300, 300]);
+  assert.deepEqual(livePoints(TUG, [0, 0]), [0, 0]);
+});
+
+function tugOfWar(twist, rivals = [0.3]) {
+  let now = 0;
+  const log = { oops: 0 };
+  const game = makeGame('tug', {
+    seed: 5, twist, speed: 1, duration: 9000, color: '#fff', sfx() {}, good() {}, progress() {}, finish() {},
+    time: () => now, oops: () => { log.oops++; },
+    teams: () => [...rivals.map((pull) => ({ name: 'Rival', color: '#000', mine: false, members: [{ pull, color: '#000' }] })),
+      { name: 'Mine', color: '#fff', mine: true, members: [{ me: true, pull: 0, color: '#fff' }, { pull: 0.4, color: '#fff' }] }],
+  });
+  return { game, log, at: (t) => { now = t; } };
+}
+test('tug: your own taps count at once, together with your team', () => {
+  const s = tugOfWar(false);
+  assert.equal(s.game.won(), false, 'the average with an idle player is 0.2');
+  for (let i = 0; i < 45; i++) { s.at(i * 150); s.game.down(); }
+  assert.ok(s.game.quality() > 0.3 && s.game.quality() < 0.5);
+  assert.equal(s.game.won(), true);
+  assert.equal(tugOfWar(false, [0.1, 0.9]).game.won(), false);
+});
+test('tug: in the harder version, tapping on red costs strength', () => {
+  const s = tugOfWar(true);
+  let red = 0;
+  for (let t = 0; t < 9000; t += 100) {
+    const before = [s.game.quality(), s.log.oops];
+    s.at(t);
+    s.game.down();
+    if (s.log.oops > before[1]) { red++; assert.ok(s.game.quality() < before[0] || before[0] === 0); }
+  }
+  assert.ok(red >= 5 && red < 45, `${red} red taps`);
+});
+
+test('a live tug of war: rivals see each pull, and everyone in a team gets the same points', async () => {
+  const s = await startApp({ rooms: { ...FAST, durationScale: 0.1, scoresMs: 300 } });
+  const a = await s.player('A');
+  const b = await s.player('B', a.code);
+  await a.post('games', { games: ['tug'] });
+  assert.equal((await a.post('start')).status, 409, 'needs teams');
+  await a.post('teams', { size: 2 });
+  await a.post('addbot'); await a.post('addbot');
+  assert.equal((await a.post('start')).status, 200);
+  const st = await a.until((x) => x.phase === 'play');
+  await sleep(Math.max(0, st.round.startAt - Date.now()));
+  await a.post('progress', { round: 0, game: 1, progress: 0.3 });
+  const id = st.players.find((p) => p.name === 'A').id;
+  const x = await b.until((y) => y.phase === 'scores');
+  assert.ok(b.states.some((m) => m.type === 'progress' && m.id === id && m.progress === 0.3));
+  assert.equal(Math.max(...x.teams.map((team) => team.points)), 100);
+  for (const team of x.teams) for (const p of x.players.filter((q) => q.team === team.id)) assert.equal(p.points, team.points);
+  await s.stop();
+});
+
+test('shuffle: everyone lands in a random team, with new teammates whenever possible', () => {
+  const mates = (list) => new Set(list.flatMap((p) => list.filter((q) => q.id > p.id && q.team === p.team).map((q) => `${p.id}-${q.id}`)));
+  for (const size of [2, 3]) for (let n = 4; n <= 10; n++) {
+    const list = people(n, 2);
+    settleTeams(list, size);
+    const expected = sizes(list);
+    const seen = new Set();
+    for (let i = 0; i < 60; i++) {
+      const before = mates(list);
+      shuffleTeams(list, size);
+      assert.equal(sizes(list), expected);
+      const again = [...mates(list)].filter((x) => before.has(x)).length;
+      if (size === 2 && n % 2 === 0) assert.equal(again, 0, `${n} players`);
+      else assert.ok(again < before.size, `${n} players in teams of ${size} are mixed`);
+      seen.add(list[0].team);
+    }
+    assert.ok(seen.size > 1, 'the first player changes team too');
+  }
+});
+
+test('teams can be renamed by their members and the host, and names stay with the room', async () => {
+  const s = await startApp({ rooms: { ...FAST, durationScale: 1 } });
+  const a = await s.player('A');
+  const b = await s.player('B', a.code);
+  assert.equal((await a.post('rename', { team: 0, name: 'X' })).status, 409, 'teams are off');
+  await a.post('teams', { size: 2 });
+  const st = await b.until((x) => x.teams.length === 2);
+  const own = st.players.find((p) => p.name === 'B').team;
+  const other = 1 - own;
+  assert.equal((await b.post('rename', { team: other, name: 'Mine now' })).status, 403);
+  assert.equal((await b.post('rename', { team: own, name: '  Ham \n Squad ' })).status, 200);
+  await a.until((x) => x.teams[own].name === 'Ham Squad');
+  assert.equal((await a.post('rename', { team: other, name: 'ham squad' })).status, 409, 'taken');
+  assert.equal((await a.post('rename', { team: other, name: 'x'.repeat(40) })).status, 200);
+  await a.until((x) => x.teams[other].name.length === 14);
+  assert.equal((await a.post('rename', { team: other, name: ' ' })).status, 200);
+  await a.until((x) => x.teams[other].name === ['Red team', 'Green team'][other]);
+  for (const body of [{ team: own }, { team: own, name: 5 }, { team: 9, name: 'X' }, { name: 'X' }]) assert.equal((await a.post('rename', body)).status, 400);
+  await a.post('addbot'); await a.post('addbot');
+  await a.post('shuffle');
+  await a.post('start');
+  const play = await a.until((x) => x.phase === 'play');
+  assert.equal(play.teams[own].name, 'Ham Squad');
+  assert.equal((await a.post('rename', { team: own, name: 'Late' })).status, 409, 'not during a game');
+  await s.stop();
 });

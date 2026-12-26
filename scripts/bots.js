@@ -23,7 +23,7 @@ async function bot(name) {
   let buffer = '';
   const play = async (s) => {
     const { round: r } = s;
-    const quality = Math.min(1, 0.35 + Math.random() * 0.8);
+    const quality = Math.min(1, 0.35 + Math.random() * 0.8) * (r.game === 'tug' ? 0.6 : 1);
     const time = r.duration * (0.55 + Math.random() * 0.4);
     const where = { round: r.index, game: s.gameNo };
     await sleep(r.startAt - Date.now());
