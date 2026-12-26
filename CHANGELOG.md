@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Fewer players left behind on a bad connection:** a phone whose live connection quietly dies (Wi-Fi hiccup, switching network, coming back from the lock screen) now reconnects within a few seconds instead of up to 35. Each update says by when the next is due, so a phone that hears nothing by then reconnects at once. The server says hello every 5 s instead of 15, and a phone that comes back into view or back online reconnects straight away. The same player open in two tabs no longer takes the seat back and forth: the old tab says "Playing in another tab" with a Play here button. Elf pictures replaced before they were ever shown no longer pile up in the phone's memory.
 - **4 new challenges** (35 in total):
   - **Family Photo**: tap once, when everybody looks good. Then you see the photo you took. In the harder version a cat walks past.
   - **Santa's Runny Nose**: sniff the drip up at the last moment. The later, the more points, but too late lands in the porridge. In the harder version there are two Santas.

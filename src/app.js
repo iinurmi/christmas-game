@@ -32,6 +32,7 @@ const SECURITY_HEADERS = {
   'Cross-Origin-Resource-Policy': 'same-origin',
 };
 const MAX_BODY = 4 * 1024;
+export const HEARTBEAT_MS = 5000; // the phone reconnects after 12 s of silence (public/app.js)
 
 export function createApp({ config }) {
   const baseUrl = config.baseUrl.replace(/\/$/, '');
@@ -70,8 +71,10 @@ export function createApp({ config }) {
     streams.set(ip, open + 1);
     // no-transform: Caddy must not compress this stream, or updates could arrive late.
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
-    const beat = setInterval(() => res.write(': hello\n\n'), 15000);
-    const gone = rooms.connect(who, (msg) => res.write(`data: ${JSON.stringify(msg)}\n\n`), () => res.end());
+    // A quiet line every 5 s lets the phone notice a dead connection within seconds, not half a minute.
+    const beat = setInterval(() => res.write(': hello\n\n'), HEARTBEAT_MS);
+    const say = (msg) => res.write(`data: ${JSON.stringify(msg)}\n\n`);
+    const gone = rooms.connect(who, say, (why) => { if (why) say({ type: why }); res.end(); });
     res.on('close', () => {
       clearInterval(beat);
       const left = streams.get(ip) - 1;
