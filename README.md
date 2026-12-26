@@ -29,6 +29,6 @@ HOST=0.0.0.0 BASE_URL=http://192.168.1.20:3200 npm start
 ## Good to know
 - With 4 or more players, bots included, the host can turn on teams of 2 or 3 in the lobby.
 - Rooms live in memory only. Nothing about players is stored, and restarting the server ends running games.
-- Players can add a photo of their face to their elf in the lobby. Only players in the same room see it, and it is gone when they leave or the room closes. See [docs/decisions/0002-face-photos.md](docs/decisions/0002-face-photos.md).
+- Players can add a photo of their face to their elf on the start screen or in the lobby. Only players in the same room see it, it is never saved, on the server or on the phone, and it is gone when they leave or the room closes. See [docs/decisions/0002-face-photos.md](docs/decisions/0002-face-photos.md).
 - The host's phone plays the music. Others can turn it on at the top of the screen.
 - To put it on the server, see [docs/HOSTING.md](docs/HOSTING.md).

@@ -1,5 +1,6 @@
 // Taking a face photo and framing it: only the face goes to the other players. See docs/decisions/0002-face-photos.md.
 // No camera permission is needed: a file input opens the phone's own camera, and a file picker on a computer.
+import { elf } from './art.js';
 
 const MAX_BYTES = 16384; // the server's limit for one photo
 const SIZES = [128, 96]; // the photo is square; the smaller size only if the bigger one can't be made small enough
@@ -8,6 +9,7 @@ const LONGEST = 1024; // camera photos are shrunk to this first, so moving them 
 const VIEW = 300; // the framing canvas, in units
 const R = 118; // the round guide, in the middle of it
 const MAX_ZOOM = 5;
+const PREVIEW = 124; // the elf that wears the photo while you frame it, in CSS pixels
 
 /** Build an element. Text always goes in as text, never as HTML. */
 function h(tag, props = {}, ...children) {
@@ -50,7 +52,7 @@ export function closeFace() {
  * Opens the camera, then the framing screen. Call it straight from a tap, or the browser won't open the camera.
  * Resolves with a small square JPEG data URL, or null if the player gave up or `stillWanted()` says it's too late.
  */
-export function chooseFace(stillWanted = () => true) {
+export function chooseFace(stillWanted = () => true, looks = {}) {
   closeFace();
   return new Promise((resolve, reject) => {
     const mine = h('input', { type: 'file', accept: 'image/*', capture: 'user', class: 'offscreen', tabindex: '-1', 'aria-hidden': 'true' });
@@ -66,7 +68,7 @@ export function chooseFace(stillWanted = () => true) {
       if (!file) return resolve(null);
       try {
         const picture = await readPicture(file);
-        resolve(stillWanted() ? await frame(picture) : null);
+        resolve(stillWanted() ? await frame(picture, looks) : null);
       } catch (e) {
         reject(e);
       }
@@ -117,8 +119,16 @@ function paint(g, pic, view) {
   g.drawImage(pic, view.x - w / 2, view.y - hgt / 2, w, hgt);
 }
 
-/** The framing screen: drag to move, pinch or slide to zoom. Resolves with the data URL, or null on Cancel. */
-function frame(pic) {
+/** What is inside the circle, on a small canvas, for the elf that shows how it will look. */
+function crop(pic, view, into) {
+  const g = into.getContext('2d');
+  const k = into.width / (2 * R);
+  g.setTransform(k, 0, 0, k, -(VIEW / 2 - R) * k, -(VIEW / 2 - R) * k);
+  paint(g, pic, view);
+}
+
+/** The framing screen: drag to move, pinch or slide to zoom, while an elf in your `looks` wears the photo. Resolves with the data URL, or null on Cancel. */
+function frame(pic, looks) {
   closeFace();
   return new Promise((resolve, reject) => {
     const pw = pic.width;
@@ -128,12 +138,18 @@ function frame(pic) {
 
     const canvas = h('canvas', { class: 'framing', role: 'img', 'aria-label': 'Your photo behind a round guide' });
     const zoom = h('input', { type: 'range', min: '0', max: '100', step: '1', value: '0', 'aria-label': 'Zoom' });
+    const preview = h('canvas', { class: 'elf', role: 'img', 'aria-label': 'Your elf wearing the photo' });
+    const dpr = Math.min(3, devicePixelRatio || 1);
+    preview.width = preview.height = Math.round(PREVIEW * dpr);
+    preview.style.width = preview.style.height = `${PREVIEW}px`;
+    const face = document.createElement('canvas');
+    face.width = face.height = 128;
     const use = h('button', { type: 'button', class: 'main' }, 'Use photo');
     const cancel = h('button', { type: 'button' }, 'Cancel');
     const screen = h('div', { class: 'framer', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'framer-title' },
       h('h2', { id: 'framer-title' }, 'Fit your face in the circle'),
       canvas,
-      zoom,
+      h('div', { class: 'tryon' }, preview, zoom),
       h('div', { class: 'row even' }, cancel, use));
 
     let queued = false;
@@ -160,6 +176,13 @@ function frame(pic) {
       g.lineWidth = 3;
       g.stroke();
       g.setLineDash([]);
+      // The elf wears what is in the circle right now.
+      crop(pic, view, face);
+      const p = preview.getContext('2d');
+      const k = preview.width / 170;
+      p.setTransform(1, 0, 0, 1, 0, 0);
+      p.clearRect(0, 0, preview.width, preview.height);
+      elf(p, preview.width / 2, 112 * k, k, { ...looks, face, t: 0 });
     };
     const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
     const showZoom = () => { zoom.value = String(Math.round((Math.log(view.s / fit) / Math.log(MAX_ZOOM)) * 100)); };

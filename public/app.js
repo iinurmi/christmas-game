@@ -53,6 +53,7 @@ function takeSeat(s, name) {
   localStorage.setItem('tr-seat', JSON.stringify(seat));
   history.replaceState(null, '', `?room=${s.code}`);
   connect();
+  sendStartFace();
 }
 function dropSeat(message) {
   connection++;
@@ -64,6 +65,7 @@ function dropSeat(message) {
   renaming = null;
   faces.clear();
   setMyFace(null);
+  startFace = null;
   closeFace();
   sessionStorage.removeItem('tr-seat');
   localStorage.removeItem('tr-seat');
@@ -126,7 +128,6 @@ function receive(msg) {
   state = msg;
   setMyCharacter(msg.players.find((p) => p.id === msg.you)?.character ?? null);
   dropOldFaces();
-  sendSavedFace();
   applyMusic();
   render(before);
   showEnd();
@@ -156,39 +157,33 @@ function dropOldFaces() {
   setMyFace(faceOf(state.you));
 }
 
-// The last photo is remembered on this device and sent to each new room once, unless the player removes it.
-const SAVED = 'tr-face';
-const SENT = 'tr-face-room'; // the room this tab last sent a photo to
-function sendSavedFace() {
-  const me = state.players.find((p) => p.id === state.you);
-  const saved = localStorage.getItem(SAVED);
-  if (!saved || me?.face !== 0 || sessionStorage.getItem(SENT) === state.code) return;
-  sessionStorage.setItem(SENT, state.code);
-  send('face', { face: saved }).catch((e) => {
-    if (e.status === 400) localStorage.removeItem(SAVED); // the server won't take it
-    notice(e.message);
-  });
+// A photo is never saved on the phone. One taken on the start screen waits only in this variable, until you create or join a room.
+let startFace = null;
+localStorage.removeItem('tr-face'); // earlier versions remembered the photo: forget it
+sessionStorage.removeItem('tr-face-room');
+function sendStartFace() {
+  const face = startFace;
+  startFace = null;
+  if (face) send('face', { face }).catch((e) => notice(e.message));
 }
 async function addFace() {
   const code = seat?.code;
   let face;
   try {
-    face = await chooseFace(() => seat?.code === code && state?.phase === 'lobby');
+    const me = state.players.find((p) => p.id === state.you);
+    face = await chooseFace(() => seat?.code === code && state?.phase === 'lobby', { color: COLORS[me.color], character: me.character });
   } catch (e) {
     return notice(e.message);
   }
   if (!face || seat?.code !== code) return;
   try {
     await send('face', { face });
-    localStorage.setItem(SAVED, face);
-    sessionStorage.setItem(SENT, code);
     takeFaces({ [state.you]: face });
   } catch (e) {
     notice(e.message);
   }
 }
 async function removeFace() {
-  localStorage.removeItem(SAVED);
   try {
     await send('face', { face: null });
     takeFaces({ [state.you]: null });
@@ -196,13 +191,46 @@ async function removeFace() {
     notice(e.message);
   }
 }
+const PRIVACY = 'It is not saved anywhere and is gone when you leave.';
 /** Your own photo buttons, under the elves in the lobby. */
 const faceButtons = (me) => h('div', { class: 'faceset' },
   me.face > 0 ? h('div', { class: 'row even' },
     h('button', { type: 'button', class: 'quiet', onclick: addFace }, 'Change photo'),
     h('button', { type: 'button', class: 'quiet', onclick: removeFace }, 'Remove photo'))
     : h('button', { type: 'button', onclick: addFace }, 'Add your face'),
-  h('p', { class: 'fine' }, 'Only players in this room see it. It is forgotten when the room closes.'));
+  h('p', { class: 'fine' }, `Only players in this room see it. ${PRIVACY}`));
+/** The photo on the start screen. `looks` are the big elf's: it wears the photo, and so does a small one when the big one is hidden on short screens. */
+function startFaceButtons(looks) {
+  const set = h('div', { class: 'faceset' });
+  const take = async () => {
+    let face;
+    try {
+      face = await chooseFace(() => !seat, { color: looks.color, character: looks.character });
+    } catch (e) {
+      return notice(e.message);
+    }
+    if (!face || seat) return;
+    startFace = face;
+    fill();
+  };
+  const fill = () => {
+    let img = null;
+    if (startFace) {
+      img = new Image();
+      img.src = startFace;
+    }
+    looks.face = img;
+    set.replaceChildren(
+      img ? h('div', { class: 'row even' },
+        elfCanvas(56, { ...looks }, 'peek'),
+        h('button', { type: 'button', class: 'quiet', onclick: take }, 'Change photo'),
+        h('button', { type: 'button', class: 'quiet', onclick: () => { startFace = null; fill(); } }, 'Remove photo'))
+        : h('button', { type: 'button', onclick: take }, 'Add your face'),
+      h('p', { class: 'fine' }, `Only players in your room see it. ${PRIVACY}`));
+  };
+  fill();
+  return set;
+}
 /** The host can take down anyone's photo. */
 const hostRemovesFace = (p) => (isHost() && p.id !== state.you && p.face > 0
   ? h('button', { type: 'button', class: 'quiet tiny', 'aria-label': `Remove ${p.name}'s photo`, onclick: () => act('face', { face: null, id: p.id }) }, 'Remove photo')
@@ -327,12 +355,14 @@ function startScreen() {
   const join = h('div', { class: 'panel' },
     h('label', { for: 'code' }, 'Room code'),
     h('div', { class: 'row' }, code, h('button', { type: 'button', class: 'main', onclick: () => go('join') }, 'Join')));
+  const hero = { color: COLORS[0], character: Math.floor(Math.random() * CHARACTERS.length), face: null };
   show('',
-    elfCanvas(150, { color: COLORS[0], character: Math.floor(Math.random() * CHARACTERS.length) }, 'hero'),
+    elfCanvas(150, hero, 'hero'),
     h('h1', {}, 'Tonttu Rush'),
     h('p', { class: 'lead' }, 'Ten frantic Christmas jobs. One best elf.'),
     old && !seat ? h('div', { class: 'stack' }, h('button', { type: 'button', class: 'main', onclick: () => takeSeat(old, old.name) }, `Back to room ${old.code}`)) : null,
     h('label', { for: 'name' }, 'Nickname'), name,
+    startFaceButtons(hero),
     h('div', { class: 'stack choices' }, linked ? [join, create] : [create, join]));
   code.addEventListener('keydown', (e) => { if (e.key === 'Enter') go('join'); });
 }

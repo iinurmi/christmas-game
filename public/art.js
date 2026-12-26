@@ -93,7 +93,7 @@ let myFace = null;
 /** The same for this player's photo: an Image, or null for the drawn face. */
 export function setMyFace(img) { myFace = img; }
 /** A photo is drawn only once it has loaded. Until then the elf keeps its drawn face. */
-const ready = (img) => Boolean(img && img.complete && img.naturalWidth);
+const ready = (img) => Boolean(img && (img.getContext ? img.width : img.complete && img.naturalWidth)); // a canvas is ready at once
 
 function zigzagCap(g, color) {
   poly(g, [[-31, -22], [-24, -52], [-6, -46], [-12, -76], [8, -66], [22, -92], [24, -52], [31, -22]], color);
@@ -226,7 +226,7 @@ const FACE_PARTS = {
 };
 /** The rest of the outfit, drawn after FACE_PARTS. `hand` is the height of the mittens. */
 const OUTFIT = {
-  7(g) { for (const y of [20, 32]) circle(g, 0, y, 3.5, INK); }, // coal buttons
+  7(g, hand, t, photo) { for (const y of photo ? [37] : [20, 32]) circle(g, 0, y, 3.5, INK); }, // coal buttons, below a photo
   8(g, hand) { // a birch whisk
     line(g, [[48, hand + 4], [54, hand - 16]], '#8a5a34', 5);
     for (const [x, y] of [[46, -20], [62, -18], [50, -30], [64, -30], [56, -38]]) circle(g, x, hand + y, 8, y % 4 ? '#3f9a4c' : '#57b463');
@@ -308,10 +308,13 @@ function tear(g, x, y, r) {
   }
   circle(g, x - r * 0.35, y - r * 0.3, r * 0.3, '#fff');
 }
-/** Where the photo sits on the elf: in the face window, a little bigger than it. */
-const FACE_Y = -3;
-const FACE_R = 22;
-function photoFace(g, img, mood, prop, t) {
+/** Where the photo sits on the elf: on most of the body, so faces are easy to tell apart even on small elves. The hat covers its top edge. */
+const FACE_Y = -5;
+const FACE_R = 29;
+/** '#e4504a' with alpha 0.3 is 'rgba(228,80,74,0.3)'. */
+const fade = (hex, alpha) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',')},${alpha})`;
+/** The photo melts into the body at its edge, with no hard circle or outline around it. */
+function photoFace(g, img, color, mood, prop, t) {
   g.save();
   circle(g, 0, FACE_Y, FACE_R);
   g.clip();
@@ -319,11 +322,12 @@ function photoFace(g, img, mood, prop, t) {
   const tint = prop === 'soot' ? 'rgba(40,36,48,.55)' : mood === 'sad' ? 'rgba(70,110,220,.3)' : null;
   if (tint) { g.fillStyle = tint; g.fillRect(-FACE_R, FACE_Y - FACE_R, FACE_R * 2, FACE_R * 2); }
   g.restore();
-  circle(g, 0, FACE_Y, FACE_R);
-  g.strokeStyle = INK;
-  g.lineWidth = 2.5;
-  g.stroke();
-  if (mood === 'sad') for (const d of [-1, 1]) tear(g, d * 12, 2 + ((t / 900 + (d + 1) / 4) % 1) * 12, 5);
+  const edge = g.createRadialGradient(0, FACE_Y, FACE_R * 0.6, 0, FACE_Y, FACE_R + 0.5);
+  edge.addColorStop(0, fade(color, 0));
+  edge.addColorStop(0.55, fade(color, 0.35));
+  edge.addColorStop(1, fade(color, 1));
+  circle(g, 0, FACE_Y, FACE_R + 0.5, edge);
+  if (mood === 'sad') for (const d of [-1, 1]) tear(g, d * FACE_R * 0.55, FACE_Y + FACE_R * (0.23 + ((t / 900 + (d + 1) / 4) % 1) * 0.55), FACE_R * 0.23);
 }
 
 /** The tonttu: a bean-shaped elf with one tooth and enormous mittens, dressed as one of the CHARACTERS. */
@@ -348,30 +352,35 @@ export function elf(g, x, y, s, { color = COLORS[0], mood = 'happy', prop = null
   circle(g, 38, up + 3, 6, CREAM);
   // bean body with a face window
   box(g, -31, -34, 62, 78, 30, color);
-  if (!photo) box(g, -22, -24, 44, 36, 18, prop === 'soot' ? '#6d6670' : '#f7cda8');
-  (HATS[character] || zigzagCap)(g, color, t);
-  // face
+  const hat = HATS[character] || zigzagCap;
   if (photo) {
     if (character === 6) FACE_PARTS[6](g, up, t); // the beard hangs out below the photo
-    photoFace(g, photo, mood, prop, t);
-  } else if (mood === 'happy') {
-    line(g, [[-14, -6], [-10, -11], [-6, -6]], INK, 3);
-    line(g, [[6, -6], [10, -11], [14, -6]], INK, 3);
-    g.beginPath();
-    g.arc(0, -1, 9, 0, Math.PI);
-    g.fillStyle = INK;
-    g.fill();
-    g.fillStyle = '#fff';
-    g.fillRect(-1, -1, 5, 5);
+    if (character === 7) hat(g, color, t); // the snowy head goes behind the photo, with the bucket above it
+    photoFace(g, photo, color, mood, prop, t);
+    if (character !== 7) hat(g, color, t); // worn over the top of the photo, like a real hat
   } else {
-    circle(g, -10, -8, 5, '#fff');
-    circle(g, 10, -8, 5, '#fff');
-    circle(g, -10 + Math.sin(t / 90) * 2, -8, 2.3, INK);
-    circle(g, 10 - Math.sin(t / 90) * 2, -8, 2.3, INK);
-    line(g, [[-8, 5], [-3, 2], [3, 6], [8, 3]], INK, 3);
+    box(g, -22, -24, 44, 36, 18, prop === 'soot' ? '#6d6670' : '#f7cda8');
+    hat(g, color, t);
+    // face
+    if (mood === 'happy') {
+      line(g, [[-14, -6], [-10, -11], [-6, -6]], INK, 3);
+      line(g, [[6, -6], [10, -11], [14, -6]], INK, 3);
+      g.beginPath();
+      g.arc(0, -1, 9, 0, Math.PI);
+      g.fillStyle = INK;
+      g.fill();
+      g.fillStyle = '#fff';
+      g.fillRect(-1, -1, 5, 5);
+    } else {
+      circle(g, -10, -8, 5, '#fff');
+      circle(g, 10, -8, 5, '#fff');
+      circle(g, -10 + Math.sin(t / 90) * 2, -8, 2.3, INK);
+      circle(g, 10 - Math.sin(t / 90) * 2, -8, 2.3, INK);
+      line(g, [[-8, 5], [-3, 2], [3, 6], [8, 3]], INK, 3);
+    }
+    FACE_PARTS[character]?.(g, up, t);
   }
-  if (!photo) FACE_PARTS[character]?.(g, up, t);
-  OUTFIT[character]?.(g, up, t);
+  OUTFIT[character]?.(g, up, t, photo);
   // what went wrong
   if (prop === 'snow') {
     g.beginPath();

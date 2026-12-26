@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- **Your face on your elf:** in the lobby, tap "Add your face" to take a photo with the phone's camera and fit your face in the circle. Your elf then wears your face in the lobby, scores, podium and minigames, and as the big face in Candy Cruncher, so friends spot each other at once. Only players in the same room see it, the server keeps it in memory only, and it is gone when you leave or the room closes. The phone remembers it for the next room until you tap "Remove photo". The host can remove anyone's photo.
+- **Your face on your elf:** on the start screen under your nickname (or later in the lobby), tap "Add your face" to take a photo with the phone's camera and fit your face in the circle, while a small elf shows how it will look. Your elf then wears your face, its edges softly fading into the elf, big enough to spot on the smallest elves, in the lobby, scores, podium and minigames, and as the big face in Candy Cruncher, so friends spot each other at once. Only players in the same room see it. It is never saved, on the server or on the phone, and it is gone when you leave or the room closes. The host can remove anyone's photo.
 - **Easier testing on phones:** `npm run dev` now also opens the game to phones in the same Wi-Fi and prints the address to use. Opening it on the computer at localhost still works.
 - **Lobby buttons stay put:** Add bot, Remove bot and Start are always at the bottom of the screen, and the other settings are above the players. The page no longer jumps to the top when someone joins, leaves or changes team.
 - **Christmas Traffic is harder:** the traffic comes about 20% faster, and in the harder version about twice as fast as before, so you have to react to one row at a time.

@@ -1,6 +1,7 @@
 // Elves with a photo as the face, drawn without a screen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { CHARACTERS, elf, setMyCharacter, setMyFace } from '../public/art.js';
 import { makeGame } from '../public/games.js';
 import { clampView, dataBytes } from '../public/face.js';
@@ -12,6 +13,7 @@ function pen() {
     get: (_, k) => {
       if (k === 'measureText') return () => ({ width: 50 });
       if (k === 'createLinearGradient') return () => ({ addColorStop() {} });
+      if (k === 'createRadialGradient') return () => ({ addColorStop() {} });
       if (k === 'drawImage') return (img) => drawn.push(img);
       if (k === 'arc') return (x, y, r) => assert.ok(r >= 0, 'a real canvas refuses a negative radius');
       return () => {};
@@ -40,6 +42,24 @@ test('without a photo, or before it has loaded, the drawn face is used', () => {
     elf(g, 100, 100, 1, { character, mood, face });
     assert.equal(drawn.length, 0);
   }
+});
+
+// Every drawing command of every elf without a photo, as one fingerprint. Taken from the elves before photos existed.
+// If you change how elves look on purpose, put the new fingerprint from the failing test here.
+const DRAWN_ELVES = '58842baf5dc2cf507c5e20c142db00b368b56faf9f6c7542edbfff8f910aa803';
+test('elves without a photo still draw exactly as before', () => {
+  const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : typeof v === 'string' ? v : '?');
+  const hash = createHash('sha256');
+  for (const character of characters) for (const mood of MOODS) for (const prop of PROPS) for (const t of [0, 400, 1234]) {
+    const log = [];
+    const g = new Proxy({}, {
+      get: (_, k) => (k === 'measureText' ? () => ({ width: 50 }) : (...a) => log.push(`${String(k)}(${a.map(round).join(',')})`)),
+      set: (_, k, v) => { log.push(`${String(k)}=${round(v)}`); return true; },
+    });
+    elf(g, 100, 100, 1, { character, mood, prop, t, face: null });
+    hash.update(log.join(';') + '\n');
+  }
+  assert.equal(hash.digest('hex'), DRAWN_ELVES);
 });
 
 test('elves drawn without a face get this player\'s own photo, and others can be shown without it', () => {
