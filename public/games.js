@@ -204,6 +204,8 @@ export const INFO = {
   saw: { title: 'Timber!', verb: 'SAW!', line: 'stop in time', change: 'More trees!', fail: 'stars', win: 'Clean cut!', lose: 'Flattened!' },
   delivery: { title: 'Special Delivery', verb: 'DROP!', line: 'presents or twigs', change: 'Faster and faster!', fail: 'snow', win: 'Special delivery!', lose: 'Return to sender!' },
   tug: { title: 'Tug of War', verb: 'PULL!', line: 'tap tap tap', twistLine: 'only on green', change: 'Wait for green!', back: 'No waiting!', fail: 'snow', win: 'Heave-ho!', lose: 'Face first!', teams: true },
+  fight: { title: 'Snowball Fight', verb: 'THROW!', line: 'at other teams', twistLine: 'not at friends', change: 'Spare your friends!', fail: 'snow', win: 'Snow champions!', lose: 'Snowed under!', teams: true },
+  shovel: { title: 'Not My Snow', verb: 'SWIPE UP!', line: 'over the fence', twistLine: 'follow the arrow', change: 'Mind the arrows!', fail: 'snow', win: 'Clean yard!', lose: 'Snowed in!', teams: true },
 };
 /** What the card says. `seenOther`: this player has already played the other version in this room. */
 export function cardText(id, twist, seenOther) {
@@ -2749,7 +2751,7 @@ function pullSign(g, x, y, go, s = 1) {
     text(g, go ? 'PULL' : 'WAIT', 0, 1, 20, '#fff');
   });
 }
-/** env.teams() gives every team as { name, color, mine, members: [{ me, color, character, pull }] }, updated live.
+/** env.teams() gives every team as { name, color, mine, members: [{ me, name, color, character, pull }] }, updated live.
  * The team's strength is its average, so a bigger team has no advantage. */
 function tug(env, r) {
   const FULL = (env.duration / 1000) * 14; // taps nobody reaches: full strength
@@ -2849,5 +2851,206 @@ function tug(env, r) {
     },
   };
 }
-const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine, saw, delivery, tug };
+// ---------- team against team ----------
+// What rivals do arrives late and unevenly over the network, so it is only ever shown, never used in the rules:
+// quality() depends on nothing but this player's own touches and own clock. The server compares the teams at the end.
+
+/** Follows the teams, own team first. `value` glides to the latest strength, and `lead` compares it with the others' average.
+ * `incoming` has the times when a rival did something, for showing it. */
+function contest(env, quality) {
+  const shown = new Map();
+  const incoming = [];
+  let last = 0;
+  let heard = 0;
+  const now = () => (env.teams?.() ?? [])
+    .map((x) => ({ ...x, strength: x.members.reduce((sum, m) => sum + (m.me ? quality() : m.pull), 0) / Math.max(1, x.members.length) }))
+    .sort((a, b) => b.mine - a.mine);
+  const follow = () => {
+    const t = env.time(); // goes on after the time is up, while the last results arrive
+    const k = 1 - Math.exp(-Math.max(0, t - last) / 220);
+    last = t;
+    const teams = now().map((team) => {
+      const old = shown.get(team.color) ?? 0;
+      const value = old + (team.strength - old) * k;
+      shown.set(team.color, value);
+      return { ...team, value };
+    });
+    const rivals = teams.filter((x) => !x.mine);
+    const sum = rivals.reduce((a, x) => a + x.strength, 0);
+    if (sum > heard + 0.03) { heard = sum; incoming.push(t); }
+    const all = teams.reduce((a, x) => a + x.value, 0);
+    for (const x of teams) x.lead = teams.length > 1 ? x.value - (all - x.value) / (teams.length - 1) : 0;
+    return { teams, rivals, incoming };
+  };
+  const won = () => {
+    const all = now();
+    return all.length > 0 && all[0].strength > 0 && all.every((x) => x.strength <= all[0].strength);
+  };
+  return { follow, won };
+}
+/** One bar shared by the teams: the stronger a team, the bigger its part. */
+function powerBar(g, teams) {
+  const width = W - 74; // leaves room for the 2x and 3x badge
+  const all = teams.reduce((a, x) => a + 0.5 + x.value, 0);
+  let x = 12;
+  box(g, x - 4, 10, width + 8, 30, 10, INK);
+  for (const team of teams) {
+    const w = (width * (0.5 + team.value)) / all;
+    box(g, x + 1, 14, w - 2, 22, 6, team.color);
+    if (team.mine) fitText(g, 'YOU', x + w / 2, 26, 16, w - 10, '#fff', { outline: INK });
+    x += w;
+  }
+}
+const crew = (g, team, x, y, s, t) => team.members.forEach((m, i) => {
+  elf(g, x + (i - (team.members.length - 1) / 2) * 78 * s, y, s, { color: team.color, character: m.character, mood: 'happy', t: t + i * 60 });
+});
+
+function fight(env, r) {
+  const HOLES = [0, 1, 2, 3, 4, 5].map((i) => [64 + (i % 3) * 116, i < 3 ? 172 : 344]);
+  const step = 620 / env.speed;
+  const up = 1250 / env.speed;
+  const pops = [];
+  for (let at = 300; at + up < env.duration - 100; at += step) {
+    const free = [0, 1, 2, 3, 4, 5].filter((h) => !pops.slice(-3).some((p) => p.hole === h));
+    pops.push({ at, hole: free[Math.floor(r() * free.length)], who: r(), mate: r() < 0.35 && env.twist, hit: null });
+  }
+  pops[0].mate = false;
+  const total = pops.filter((p) => !p.mate).length;
+  let wrong = 0;
+  let missed = 0;
+  let ball = null;
+  const quality = () => clamp((pops.filter((p) => p.hit !== null && !p.mate).length - wrong - missed * 0.3) / total);
+  const { follow, won } = contest(env, quality);
+  const showing = (p, t) => t >= p.at && t < p.at + up && p.hit === null;
+  return {
+    quality,
+    won,
+    down(x, y) {
+      const t = env.time();
+      const p = pops.find((q) => showing(q, t) && Math.abs(x - HOLES[q.hole][0]) < 54 && y > HOLES[q.hole][1] - 84 && y < HOLES[q.hole][1] + 62);
+      ball = { x, y, at: t };
+      if (!p) { missed++; env.oops(); return; }
+      p.hit = t;
+      if (p.mate) { wrong++; env.oops(); } else env.good();
+    },
+    update() { env.progress(quality()); },
+    draw(g, t) {
+      const { teams, rivals, incoming } = follow();
+      const foes = rivals.flatMap((team) => team.members.map((m) => ({ ...m, color: team.color })));
+      const mates = (teams[0]?.members || []).filter((m) => !m.me).map((m) => ({ ...m, color: teams[0].color }));
+      night(g, t, 80);
+      HOLES.forEach(([x, y], hole) => {
+        const p = pops.find((q) => q.hole === hole && t >= q.at && t < (q.hit === null ? q.at + up : q.hit + 380));
+        const list = p?.mate ? mates : foes;
+        const who = p && list[Math.floor(p.who * list.length)];
+        if (who) {
+          const rise = p.hit === null ? Math.min(1, (t - p.at) / 130, (p.at + up - t) / 130) : 1 - clamp((t - p.hit - 180) / 200);
+          g.save();
+          g.beginPath();
+          g.rect(x - 62, y - 100, 124, 122);
+          g.clip();
+          elf(g, x, y + (1 - rise) * 105, 0.72, { color: who.color, character: who.character, mood: p.hit === null ? 'happy' : 'sad', t: 0 });
+          if (p.hit !== null) for (let i = 0; i < 7; i++) circle(g, x + Math.cos(i * 0.9) * (6 + (t - p.hit) / 12), y - 12 + Math.sin(i * 0.9) * (6 + (t - p.hit) / 12), 8, '#fff');
+          g.restore();
+        }
+        box(g, x - 54, y + 18, 108, 46, 16, '#aebfdc');
+        box(g, x - 54, y + 14, 108, 44, 16, '#fff');
+        if (who) fitText(g, who.name, x, y + 37, 18, 92, INK);
+        if (who && p.mate && p.hit === null) { box(g, x - 40, y - 100, 80, 22, 8, '#fff'); text(g, 'FRIEND', x, y - 88, 16, '#24945f'); }
+        if (who && p.mate && p.hit !== null) mark(g, false, x, y - 40, 20);
+      });
+      elf(g, W / 2, 478, 0.6, { color: env.color, mood: 'happy', t: 0 });
+      if (ball && t - ball.at < 170) {
+        const p = (t - ball.at) / 170;
+        circle(g, W / 2 + 28 + (ball.x - W / 2 - 28) * p, 455 + (ball.y - 455) * p, 15 - p * 5, '#fff');
+      }
+      // what the rivals throw lands on the edges, so it never covers a target
+      incoming.forEach((at, i) => { if (t - at < 900) for (let j = 0; j < 4; j++) circle(g, (i % 2 ? W : 0) + (j - 1.5) * 9, 90 + ((i * 137) % 330) + (j % 2) * 14 + (t - at) / 30, 12 * (1 - (t - at) / 900), '#fff'); });
+      powerBar(g, teams);
+    },
+  };
+}
+
+function shovel(env, r) {
+  const n = env.twist ? 18 : 24;
+  const REST = 200; // nobody shovels faster than this, so a quicker screen is no help
+  const ways = Array.from({ length: n }, () => (r() < 0.5 ? -1 : 1));
+  const throws = [];
+  let from = null;
+  let last = { at: -9999, ok: true };
+  const done = () => throws.length;
+  const quality = () => clamp(done() / n);
+  const { follow, won } = contest(env, quality);
+  const dig = (way) => {
+    const t = env.time();
+    if (t - last.at < REST || done() === n) return;
+    last = { at: t, ok: !env.twist || way === ways[done()] };
+    if (!last.ok) return env.oops();
+    throws.push(t);
+    if (done() % 4 === 0) env.good(); else env.sfx('swish');
+  };
+  return {
+    quality,
+    won,
+    down: (x, y) => { from = [x, y]; },
+    move(x, y) { // one swipe, one shovelful
+      if (!from) return;
+      const dx = x - from[0];
+      const dy = y - from[1];
+      if (env.twist ? Math.abs(dx) < 40 : dy > -40) return;
+      from = null;
+      dig(Math.sign(dx));
+    },
+    up: () => { from = null; },
+    key: (d) => { if (env.twist ? d === 'left' || d === 'right' : d === 'up' || d === 'space') dig(d === 'left' ? -1 : 1); },
+    update() { env.progress(quality()); },
+    draw(g, t) {
+      const { teams, rivals, incoming } = follow();
+      const depth = (team) => clamp(0.5 - (team?.lead || 0) * 0.8, 0.06, 1); // how much snow a yard has
+      night(g, t, 190);
+      const wide = W / Math.max(1, rivals.length);
+      rivals.forEach((team, i) => {
+        const x = wide * (i + 0.5);
+        const top = 206 - depth(team) * 78;
+        crew(g, team, x, top - 14, rivals.length > 2 ? 0.26 : 0.4, t);
+        box(g, wide * i + 5, top, wide - 10, 226 - top, 16, '#fff');
+      });
+      for (let i = 0; i < 13; i++) { // the fence
+        box(g, i * 29 + 1, 196, 21, 54, 4, '#a8683a');
+        poly(g, [[i * 29 + 1, 199], [i * 29 + 11.5, 186], [i * 29 + 22, 199]], '#a8683a');
+      }
+      box(g, -5, 214, W + 10, 10, 0, '#8a5230');
+      g.fillStyle = '#6f93b8';
+      g.fillRect(0, 248, W, H - 248);
+      const top = 470 - depth(teams[0]) * 150;
+      const lift = Math.max(0, 1 - (t - last.at) / 180);
+      elf(g, 84, top - 26, 0.9, { color: env.color, mood: 'happy', t: 0 });
+      line(g, [[122, top - 34], [178, top + 8 - lift * 74]], '#8a5a3c', 8);
+      box(g, 166, top - 4 - lift * 74, 46, 26, 7, '#e4504a');
+      g.beginPath();
+      g.ellipse(W / 2, top + 210, 250, 212, 0, 0, Math.PI * 2);
+      g.fillStyle = '#fff';
+      g.fill();
+      throws.forEach((at, i) => {
+        const p = (t - at) / 480;
+        if (p >= 1) return;
+        const x = wide * ((i % Math.max(1, rivals.length)) + 0.5);
+        for (let j = 0; j < 4; j++) circle(g, 190 + (x - 190) * p + (j - 1.5) * 9, top - 40 + (150 - top + 40) * p - Math.sin(p * Math.PI) * 50 + (j % 2) * 9, 12 - p * 5, '#fff');
+      });
+      incoming.forEach((at, i) => {
+        const p = (t - at) / 520;
+        if (p >= 1) return;
+        const x = wide * ((i % Math.max(1, rivals.length)) + 0.5);
+        for (let j = 0; j < 4; j++) circle(g, x + (250 + ((i * 53) % 80) - x) * p + (j - 1.5) * 9, 150 + (top + 20 - 150) * p - Math.sin(p * Math.PI) * 60 + (j % 2) * 9, 12, '#dbe8f6');
+      });
+      if (!last.ok && t - last.at < 400) text(g, 'Other way!', W / 2, 288, 30, '#ffd84f', { outline: INK });
+      if (done() === n) text(g, 'All clear!', W / 2, 440, 34, '#24945f');
+      else if (env.twist) arrow(g, 270, top + 74, ways[done()], '#e4504a', 0.8);
+      else if (!done()) finger(g, 270, top + 96 - ((t % 800) / 800) * 74, true);
+      powerBar(g, teams);
+    },
+  };
+}
+
+const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine, saw, delivery, tug, fight, shovel };
 export const makeGame = (id, env) => MAKERS[id](env, seeded(env.seed));
