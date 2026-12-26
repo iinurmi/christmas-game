@@ -116,6 +116,10 @@ const GUIDES = {
     if (!twist) return false;
     pair(g, y, (c, x, v) => big(c, x, v, 1.7, () => mouse(c, 0, 0, 1, t)), (c, x, v) => big(c, x, v + 8, 1.6, () => kitten(c, 0, 0, 1, t)));
   },
+  tug(g, y, twist) {
+    if (!twist) return false;
+    pair(g, y, (c, x, v) => pullSign(c, x, v, true, 1.4), (c, x, v) => pullSign(c, x, v, false, 1.4));
+  },
   delivery(g, y) {
     [[100, true], [260, false]].forEach(([x, nice]) => {
       face(g, x, y - 34, nice, 1.5);
@@ -170,6 +174,7 @@ export const drawGuide = (g, id, twist, y, t = 0) => (GUIDES[id] ? GUIDES[id](g,
 
 // The card reads as "CATCH! the presents". `twistLine` replaces `line` only when the rule itself is different.
 // `change` (or `back`, for returning to the first version) shows only to players who have seen the other version.
+/** `teams`: only comes up in team games. */
 export const INFO = {
   drop: { title: 'Present Drop', verb: 'CATCH!', line: 'the presents', change: 'More coal!', fail: 'soot', win: 'Sack full!', lose: 'Sooty!' },
   roof: { title: 'Rooftop Stop', verb: 'STOP!', line: 'on the chimney', change: 'It moves!', fail: 'stars', win: 'Smooth landing!', lose: 'Bonk!' },
@@ -198,6 +203,7 @@ export const INFO = {
   wine: { title: 'Steady Pour', verb: 'POUR!', line: 'a full cup', twistLine: 'to the line', change: 'Mind the line!', back: 'Fill it up!', fail: 'stars', win: 'Cheers!', lose: 'Party foul!' },
   saw: { title: 'Timber!', verb: 'SAW!', line: 'stop in time', change: 'More trees!', fail: 'stars', win: 'Clean cut!', lose: 'Flattened!' },
   delivery: { title: 'Special Delivery', verb: 'DROP!', line: 'presents or twigs', change: 'Faster and faster!', fail: 'snow', win: 'Special delivery!', lose: 'Return to sender!' },
+  tug: { title: 'Tug of War', verb: 'PULL!', line: 'tap tap tap', twistLine: 'only on green', change: 'Wait for green!', back: 'No waiting!', fail: 'snow', win: 'Heave-ho!', lose: 'Face first!', teams: true },
 };
 /** What the card says. `seenOther`: this player has already played the other version in this room. */
 export function cardText(id, twist, seenOther) {
@@ -2744,13 +2750,122 @@ function delivery(env, r) {
   };
 }
 
-const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine, saw, delivery };
+// ---------- Tug of War: every team pulls its own rope, tied to one present ----------
+function pullSign(g, x, y, go, s = 1) {
+  big(g, x, y, s, () => {
+    box(g, -34, -19, 68, 38, 12, INK);
+    box(g, -31, -16, 62, 32, 10, go ? '#2f9c62' : '#c93b36');
+    text(g, go ? 'PULL' : 'WAIT', 0, 1, 20, '#fff');
+  });
+}
+/** env.teams() gives every team as { name, color, mine, members: [{ me, color, character, pull }] }, updated live.
+ * The team's strength is its average, so a bigger team has no advantage. */
+function tug(env, r) {
+  const FULL = (env.duration / 1000) * 14; // taps nobody reaches: full strength
+  const MID = [W / 2, 262];
+  let pulls = 0;
+  let last = -9999;
+  let slip = -9999;
+  let at = [0, 0]; // where the present is, from the middle (-1 to 1)
+  let drawn = 0;
+  // Harder version: green and red take turns, at the same moment for everyone.
+  const reds = [];
+  if (env.twist) {
+    for (let t = 1200 + r() * 700; t < env.duration - 900;) {
+      const end = t + 700 + r() * 500;
+      reds.push([t, end]);
+      t = end + 1000 + r() * 900;
+    }
+  }
+  const snow = Array.from({ length: 24 }, () => [r() * W, r() * H, 5 + r() * 16]);
+  const isRed = (t, slack = 0) => reds.some(([a, b]) => t >= a + slack && t < b);
+  const quality = () => clamp(pulls / FULL);
+  const pull = () => {
+    const t = env.time();
+    if (t - last < 45) return;
+    last = t;
+    if (isRed(t, 250)) { // a moment to react
+      slip = t;
+      pulls = Math.max(0, pulls - 1);
+      env.oops();
+    } else if (!isRed(t)) {
+      pulls++;
+      if (pulls % 5 === 0) env.good(); else env.sfx('swish');
+    }
+    env.progress(quality());
+  };
+  /** Teams with their strength, own team first. Your own taps count at once, without waiting for the server. */
+  const teams = () => (env.teams?.() ?? [{ name: 'You', color: env.color, mine: true, members: [{ me: true, color: env.color, pull: 0 }] }])
+    .map((x) => ({ ...x, power: x.members.reduce((sum, m) => sum + (m.me ? quality() : m.pull), 0) / Math.max(1, x.members.length) }))
+    .sort((a, b) => b.mine - a.mine);
+  const angle = (i, n) => Math.PI / 2 + (i * Math.PI * 2) / n; // own team at the bottom
+  return {
+    quality,
+    hold: 400, // time to see who won
+    won() {
+      const all = teams();
+      return all[0].power > 0 && all.every((x) => x.power <= all[0].power);
+    },
+    down: pull,
+    key: pull,
+    draw(g, t) {
+      const now = env.time();
+      const all = teams();
+      const top = Math.max(...all.map((x) => x.power));
+      const goal = [0, 0];
+      all.forEach((x, i) => {
+        const share = (x.power / Math.max(top, 0.08)) * 1.5;
+        goal[0] += Math.cos(angle(i, all.length)) * share;
+        goal[1] += Math.sin(angle(i, all.length)) * share;
+      });
+      const far = Math.max(1, Math.hypot(...goal));
+      const step = clamp((now - drawn) / 260);
+      drawn = now;
+      at = at.map((v, k) => v + (goal[k] / far - v) * step);
+      const px = MID[0] + at[0] * 62;
+      const py = MID[1] + at[1] * 78;
+
+      g.fillStyle = '#d5e3f3';
+      g.fillRect(0, 0, W, H);
+      for (const [x, y, size] of snow) circle(g, x, y, size, '#e6eff9');
+      circle(g, ...MID, 48, '#b3c9e2');
+      circle(g, ...MID, 42, '#d5e3f3');
+      const places = all.map((_, i) => [MID[0] + Math.cos(angle(i, all.length)) * 122, MID[1] + Math.sin(angle(i, all.length)) * 158]);
+      places.forEach(([x, y], i) => {
+        g.beginPath();
+        g.ellipse(x, y + 20, 56, 24, 0, 0, Math.PI * 2);
+        g.fillStyle = all[i].color;
+        g.fill();
+      });
+      places.forEach(([x, y]) => {
+        line(g, [[px, py], [x, y + 8]], '#7a4b26', 9);
+        line(g, [[px, py], [x, y + 8]], '#c98f55', 5);
+      });
+      gift(g, px, py, 44, '#d8433d');
+      all.forEach((team, i) => {
+        const [x, y] = places[i];
+        const n = team.members.length;
+        const mine = team.mine ? clamp(1 - (now - last) / 120) * 5 : 0;
+        team.members.forEach((m, k) => elf(g, x + (k - (n - 1) / 2) * 34, y + (team.mine && m.me ? mine : 0), 0.5, {
+          color: m.color, character: m.character, mood: team.power > 0 && team.power === top ? 'happy' : 'sad', t: t + k * 130,
+        }));
+        fitText(g, team.mine ? 'Your team' : team.name, x, y + 38, 18, 100, '#fff', { outline: INK });
+      });
+      if (env.twist) pullSign(g, W / 2, 28, !isRed(now), 1.15);
+      if (now - slip < 450) text(g, 'SLIP!', W / 2, 350, 38, '#c93b36', { outline: '#fff' });
+      else if (now - last < 110) text(g, ['HEAVE', 'HO!'][Math.floor(pulls / 4) % 2], pulls % 2 ? 62 : 298, 350, 28, '#d8433d', { outline: '#fff' });
+      if (!pulls) finger(g, 292, 420 + Math.abs(Math.sin(t / 110)) * 18, Math.sin(t / 55) > 0);
+    },
+  };
+}
+const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine, saw, delivery, tug };
 /** The minigame's own scoring, without the points for trying. */
 export const rawGame = (id, env) => MAKERS[id](env, seeded(env.seed));
 /** Lifts only the lowest results: 0 becomes 0.2, a half stays about the same and 1 stays 1. */
 export const lift = (q) => q + 0.2 * (1 - q) ** 3;
 /** One bad round must not cost the whole game, so everyone who tries gets some points. Doing nothing still gives none. */
 export function makeGame(id, env) {
+  if (INFO[id].teams) return rawGame(id, env); // teams are compared with each other, see livePoints in src/logic.js
   let tried = false;
   const score = (q) => (tried ? lift(q) : q);
   const game = rawGame(id, { ...env, progress: (q) => env.progress(score(q)) });

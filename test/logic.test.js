@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GAMES, MAX_PLAYERS, buildRounds, checkResult, cleanGames, cleanName, giveAwards, ranking, scoreResult, uniqueName } from '../src/logic.js';
+import { GAMES, MAX_PLAYERS, buildRounds, checkResult, cleanGames, cleanName, giveAwards, playable, ranking, scoreResult, uniqueName } from '../src/logic.js';
 
 test('a game has 10 different challenges, one bonus in the middle, and a triple last round', () => {
   const seen = new Set();
@@ -18,7 +18,7 @@ test('a game has 10 different challenges, one bonus in the middle, and a triple 
     assert.ok(r.every((x) => x.duration >= 5000 && x.duration <= 10500));
     assert.ok(r.every((x) => GAMES[x.game].minMs < x.duration * 0.55));
   }
-  assert.equal(seen.size, Object.keys(GAMES).length, 'every challenge gets played');
+  assert.deepEqual([...seen].sort(), playable(Object.keys(GAMES), false).sort(), 'every challenge gets played');
   assert.deepEqual([...bonusAt].sort(), [3, 4, 5, 6]);
 });
 
@@ -97,7 +97,7 @@ test('every minigame on the server exists in the browser code', async () => {
 });
 
 test('only chosen challenges are played, evenly and never twice in a row', () => {
-  const all = Object.keys(GAMES);
+  const all = playable(Object.keys(GAMES), false);
   for (let n = 1; n <= all.length; n++) {
     for (let i = 0; i < 50; i++) {
       const games = all.slice(-n);

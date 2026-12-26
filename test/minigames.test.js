@@ -40,7 +40,7 @@ for (const id of Object.keys(INFO)) {
 }
 
 test('trying always gives some points, and a better result always gives more', () => {
-  for (const id of Object.keys(INFO)) for (const twist of [false, true]) {
+  for (const id of Object.keys(INFO).filter((x) => !INFO[x].teams)) for (const twist of [false, true]) {
     const { game } = setup(id, 1, twist, makeGame);
     game.down(5, 5, 1);
     game.up?.(1);
@@ -122,7 +122,7 @@ test('picture guides draw for both versions', () => {
 test('only the less obvious challenges have a picture', () => {
   const has = (twist) => Object.keys(INFO).filter((id) => drawGuide(g, id, twist, 326, 0)).sort();
   assert.deepEqual(has(false), ['candles', 'delivery', 'drop', 'globe', 'lights', 'list', 'shop']);
-  assert.deepEqual(has(true), ['candles', 'delivery', 'drop', 'globe', 'ham', 'lights', 'list', 'pekoni', 'shop', 'wrap']);
+  assert.deepEqual(has(true), ['candles', 'delivery', 'drop', 'globe', 'ham', 'lights', 'list', 'pekoni', 'shop', 'tug', 'wrap']);
 });
 
 test('cards stay short, and only mention a change to players who saw the other version', () => {
