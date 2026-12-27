@@ -743,7 +743,7 @@ function beginRound(key, me) {
       self.sending = true; // one at a time, so on a slow connection they can't pile up or arrive in the wrong order
       send('progress', { round: r.index, game: state.gameNo, progress: q, thrown }, AbortSignal.timeout(2000)).catch(() => {}).finally(() => { self.sending = false; });
     },
-    finish: () => { self.pending = true; },
+    finish: () => { self.pending ??= self.time(); }, // the exact moment: waiting for the next frame would cost slow phones points
     // Everyone's live progress, for the challenges where teams play against each other.
     teams: () => (state?.teams ?? []).map((team) => ({
       id: team.id, name: team.name, color: COLORS[team.id], mine: team.id === me.team,
@@ -759,7 +759,7 @@ function beginRound(key, me) {
     const b = canvas.getBoundingClientRect();
     return [((e.clientX - b.left) / b.width) * W, ((e.clientY - b.top) / b.height) * H];
   };
-  const live = () => round === self && !self.finished && !self.pending && self.time() >= 0 && self.time() < r.duration;
+  const live = () => round === self && !self.finished && self.pending === undefined && self.time() >= 0 && self.time() < r.duration;
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
@@ -888,7 +888,7 @@ function drawRound(self, now) {
   const live = !self.finished;
   if (live) {
     game.update?.(Math.min(t, r.duration));
-    if (self.pending || t >= r.duration) finishRound(self, t);
+    if (self.pending !== undefined || t >= r.duration) finishRound(self, Math.min(t, self.pending ?? t));
   }
   const shown = self.finished ? Math.min(t, Math.max(0, self.finished.at)) : t;
   game.draw(g, shown, Boolean(self.finished));
