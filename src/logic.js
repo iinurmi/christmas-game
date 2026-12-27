@@ -1,5 +1,5 @@
 // Pure game rules: which minigames exist, round order, scoring and awards. No I/O here.
-import { SCORING, TEAM_GAMES, TYPES } from '../public/scoring.js';
+import { HALF_SPEED_AT, SCORING, TEAM_GAMES, TYPES } from '../public/scoring.js';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -19,38 +19,39 @@ export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: they look 
 
 // ms: play time at normal speed. minMs: nobody can finish faster than this, so faster claims are rejected.
 // teams: only in team games, where the teams play one shared challenge live. See livePoints.
+// pace: how early bots finish, as shares of the play time: the quickest and the slowest. Without it, they play to the end.
 // How each one gives points is in public/scoring.js.
 export const GAMES = {
   drop: { ms: 8000, minMs: 3000 },
-  roof: { ms: 7000, minMs: 0 },
-  list: { ms: 8000, minMs: 500 },
-  lights: { ms: 7000, minMs: 400 },
-  candles: { ms: 7000, minMs: 400 },
-  tree: { ms: 8500, minMs: 1200 },
-  globe: { ms: 6500, minMs: 500 },
-  wrap: { ms: 8000, minMs: 600 },
+  roof: { ms: 7000, minMs: 0, pace: [0.1, 1] },
+  list: { ms: 8000, minMs: 500, pace: [0.25, 0.8] },
+  lights: { ms: 7000, minMs: 400, pace: [0.2, 0.7] },
+  candles: { ms: 7000, minMs: 400, pace: [0.25, 0.75] },
+  tree: { ms: 8500, minMs: 1200, pace: [0.3, 0.65] },
+  globe: { ms: 6500, minMs: 500, pace: [0.3, 1] },
+  wrap: { ms: 8000, minMs: 600, pace: [0.3, 0.9] },
   board: { ms: 8000, minMs: 3000 },
   chute: { ms: 7000, minMs: 2500 },
-  shop: { ms: 10000, minMs: 500 },
+  shop: { ms: 10000, minMs: 500, pace: [0.25, 1] },
   deer: { ms: 8000, minMs: 3000 },
-  snowball: { ms: 9000, minMs: 1500 },
-  draw: { ms: 10500, minMs: 1500 },
-  brush: { ms: 8500, minMs: 500 },
+  snowball: { ms: 9000, minMs: 1500, pace: [0.25, 1] },
+  draw: { ms: 10500, minMs: 1500, pace: [0.4, 1] },
+  brush: { ms: 8500, minMs: 500, pace: [0.35, 1] },
   ham: { ms: 8500, minMs: 2500 },
   sprout: { ms: 8500, minMs: 3000 },
-  hockey: { ms: 9000, minMs: 1300 },
-  candy: { ms: 7000, minMs: 1300 },
+  hockey: { ms: 9000, minMs: 1300, pace: [0.25, 1] },
+  candy: { ms: 7000, minMs: 1300, pace: [0.4, 1] },
   traffic: { ms: 8500, minMs: 3000 },
-  railway: { ms: 10500, minMs: 1500 }, // includes the train's 1.3 second lap
-  porridge: { ms: 9000, minMs: 1300 },
-  swap: { ms: 10500, minMs: 4500 }, // most of it is watching three shuffles
-  pekoni: { ms: 8500, minMs: 1300 },
-  wine: { ms: 10000, minMs: 1800 },
-  saw: { ms: 10000, minMs: 1500 },
+  railway: { ms: 10500, minMs: 1500, pace: [0.35, 1] }, // includes the train's 1.3 second lap
+  porridge: { ms: 9000, minMs: 1300, pace: [0.4, 1] },
+  swap: { ms: 10500, minMs: 4500, pace: [0.78, 1] }, // most of it is watching three shuffles
+  pekoni: { ms: 8500, minMs: 1300, pace: [0.3, 1] },
+  wine: { ms: 10000, minMs: 1800, pace: [0.72, 1] },
+  saw: { ms: 10000, minMs: 1500, pace: [0.3, 1] },
   delivery: { ms: 9500, minMs: 3000 },
-  photo: { ms: 9000, minMs: 1500 }, // includes a second to look at the photo
+  photo: { ms: 9000, minMs: 1500, pace: [0.35, 1] }, // includes a second to look at the photo
   nose: { ms: 9500, minMs: 1300 },
-  mug: { ms: 10500, minMs: 2500 },
+  mug: { ms: 10500, minMs: 2500, pace: [0.6, 1] },
   tug: { ms: 9500, minMs: 3000, teams: true },
   curling: { ms: 9500, minMs: 3000, teams: true },
   fight: { ms: 9500, minMs: 3500, teams: true },
@@ -170,21 +171,24 @@ export function checkResult(round, body, elapsedMs) {
   return { quality, timeMs: Math.min(timeMs, round.duration), oops: Math.min(99, Math.floor(oops)) };
 }
 
-/** How much finishing early is worth in a challenge: up to `points`, all of them at `quick` and none from `slow` on (shares of the play time). */
-export function speedOf(game) {
-  const x = SCORING[game];
-  return { points: x.speedPoints ?? TYPES[x.type].speedPoints, quick: x.fullSpeedAt / 100, slow: x.noSpeedAt / 100 };
+/** How many of the 100 points depend on speed in a challenge. */
+export const speedPointsOf = (game) => SCORING[game].speedPoints ?? TYPES[SCORING[game].type].speedPoints;
+
+/** The time the others are compared with: the fastest one who did at least half of it, so rushing through badly sets no record. */
+export function fastestTime(results) {
+  const done = results.filter(Boolean);
+  const good = done.filter((r) => r.quality >= 0.5);
+  return Math.min(...(good.length ? good : done).map((r) => r.timeMs));
 }
 
-/** 0-100 points for how well and how fast, by public/scoring.js. Then multiplied in the bonus and last rounds. */
-export function scoreResult(round, r) {
+/** 0-100 points for how well and how fast, by public/scoring.js. Then multiplied in the bonus and last rounds.
+ * Speed is compared with the fastest player of the round. Running out of time gives no speed points. */
+export function scoreResult(round, r, fastestMs = r?.timeMs) {
   if (!r) return 0;
-  const { points: most, quick, slow } = speedOf(round.game);
-  if (!most) return Math.round(100 * r.quality) * round.times;
-  const speed = Math.min(1, Math.max(0, (slow - r.timeMs / round.duration) / (slow - quick)));
-  // Squared, because good players are only some tenths of a second apart: those must count the most.
-  const points = Math.round(r.quality * (100 - most + most * speed ** 2));
-  return points * round.times;
+  const most = speedPointsOf(round.game);
+  const behind = Math.max(0, r.timeMs - fastestMs) / 1000;
+  const speed = r.timeMs >= round.duration ? 0 : 1 / (1 + behind / HALF_SPEED_AT);
+  return Math.round(r.quality * (100 - most + most * speed)) * round.times;
 }
 
 /** Points for a team, from its members' points. The average is fair to teams of different sizes. */
@@ -277,13 +281,12 @@ export const BOT_SKILLS = [0.45, 0.65, 0.85]; // rough average quality of a weak
 export function botResult(round, skill, rand = Math.random) {
   const flop = rand() < 0.25 * (1 - skill);
   const raw = flop ? rand() * 0.25 : skill + (rand() - 0.5) * 0.5;
-  const { minMs } = GAMES[round.game];
-  const speed = speedOf(round.game);
+  const { pace, minMs } = GAMES[round.game];
   const aim = round.game === 'curling' && SCORING.curling.target / 100;
   // Full marks in Tug of War are 14 taps a second, and in Not My Snow 5 swipes: more than people manage. Elsewhere trying gives something, as for people.
   const quality = aim ? Math.min(1, Math.max(0.05, aim + (rand() - 0.5) * (1.3 - skill)))
     : round.game === 'tug' ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : round.game === 'shovel' ? Math.max(0.15, raw) * 0.8 : raw > 0.95 ? 1 : Math.max(0.2, raw);
-  const share = speed.points ? speed.slow - (speed.slow - speed.quick) * (skill * 0.6 + rand() * 0.35) : 0.9 + rand() * 0.1;
+  const share = pace ? pace[1] - (pace[1] - pace[0]) * (skill * 0.6 + rand() * 0.35) : 0.9 + rand() * 0.1;
   const timeMs = Math.min(round.duration, Math.max(minMs, Math.round(round.duration * share)));
   return { quality, timeMs, oops: Math.floor(rand() * (1 - quality) * 6) };
 }
