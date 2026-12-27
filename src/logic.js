@@ -215,21 +215,24 @@ export function checkThrown(thrown, quality, rivals) {
 }
 
 /** How clean each yard is (0-1), from teams as { id, work, thrown }: averages of what the members shovelled and threw at each team.
- * A yard has the team's own snow that is left, and a part (`rivalSnow`) of what the others threw in, shared by the number of rivals:
- * so even if everybody picks the same team, good shovelling still helps. A team that does nothing gets 0.
+ * Every yard starts at `startPoints`. Shovelling makes it cleaner, and a part (`rivalSnow`) of what the others throw in makes it worse,
+ * shared by the number of rivals: so even if everybody picks the same team, good shovelling still helps. A team that does nothing gets 0.
  * Keep the same as `yardSnow` in public/games.js. */
 export function yardStrengths(teams) {
+  const start = SCORING.shovel.startPoints / 100;
   const part = SCORING.shovel.rivalSnow / 100;
   return teams.map((team) => {
     if (!team.work) return 0;
     const landed = teams.reduce((sum, x) => sum + (x === team ? 0 : x.thrown[team.id] ?? 0), 0) / Math.max(1, teams.length - 1);
-    return Math.round(100 * (1 - (1 - team.work + part * landed) / (1 + part))) / 100;
+    return Math.max(0, Math.round(100 * (start + (1 - start) * (team.work - part * landed))) / 100);
   });
 }
 
 /** Points for each team in a shared live challenge, from how hard each one pulled (0-1).
  * In curling, the closest to the target wins instead of the strongest. The points are TEAM_GAMES in public/scoring.js. */
 export function livePoints(round, strengths) {
+  // In Not My Snow the points are how clean the yard is.
+  if (GAMES[round.game].yards) return strengths.map((x) => Math.round(100 * x) * round.times);
   const aim = round.game === 'curling' && SCORING.curling.target / 100;
   // Rounded, so teams that look equally close share the win. public/games.js has the same sum in `closeness`.
   const pulls = aim ? strengths.map((x) => Math.round(100 * Math.max(0, 1 - Math.abs(x - aim) / aim)) / 100) : strengths;
@@ -283,9 +286,9 @@ export function botResult(round, skill, rand = Math.random) {
   const raw = flop ? rand() * 0.25 : skill + (rand() - 0.5) * 0.5;
   const { pace, minMs } = GAMES[round.game];
   const aim = round.game === 'curling' && SCORING.curling.target / 100;
-  // Full marks in Tug of War are 14 taps a second, and in Not My Snow 5 swipes: more than people manage. Elsewhere trying gives something, as for people.
+  // Full marks in Tug of War are 14 taps a second, in Not My Snow 5 swipes, and in Snowball Fight hits in no time: more than people manage. Elsewhere trying gives something, as for people.
   const quality = aim ? Math.min(1, Math.max(0.05, aim + (rand() - 0.5) * (1.3 - skill)))
-    : round.game === 'tug' ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : round.game === 'shovel' ? Math.max(0.15, raw) * 0.8 : raw > 0.95 ? 1 : Math.max(0.2, raw);
+    : round.game === 'tug' ? Math.max(0.05, raw) * (round.twist ? 0.55 : 0.75) : round.game === 'shovel' ? Math.max(0.15, raw) * 0.8 : round.game === 'fight' ? Math.max(0.1, raw) * 0.6 : raw > 0.95 ? 1 : Math.max(0.2, raw);
   const share = pace ? pace[1] - (pace[1] - pace[0]) * (skill * 0.6 + rand() * 0.35) : 0.9 + rand() * 0.1;
   const timeMs = Math.min(round.duration, Math.max(minMs, Math.round(round.duration * share)));
   return { quality, timeMs, oops: Math.floor(rand() * (1 - quality) * 6) };

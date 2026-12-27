@@ -21,7 +21,7 @@ export const TYPES = {
  * With 0.8 and 20 speed points: 0.1 s behind costs 2 points, 0.5 s costs 8, 1 s costs 11 and 4 s costs 17. */
 export const HALF_SPEED_AT = 0.8;
 
-/** Team challenges: what the best team gets, and the most that the others can get. */
+/** Team challenges: what the best team gets, and the most that the others can get. Not My Snow has its own way, see `shovel`. */
 export const TEAM_GAMES = { winner: 100, others: 70 };
 
 /** Everyone who tries gets about this many % at least (not in team challenges). It hardly changes good results. Keep it at 30 or less. */
@@ -156,7 +156,7 @@ export const SCORING = {
 
   // ---------- team: teams play against each other live ----------
   tug: {
-    type: 'team', how: 'Tap as fast as you can, only on green in the harder version',
+    type: 'team', how: 'Tap as fast as you can, but stop on red in the harder version',
     redTap: 1, // how many taps a tap on red costs
   },
   curling: {
@@ -164,12 +164,16 @@ export const SCORING = {
     target: 65, // where the target is, in % of the ice. Too far is as bad as too short
   },
   fight: {
-    type: 'team', how: 'Hit the other teams when they peek out',
+    type: 'team', how: 'Hit the other teams when they peek out. Every hit gives more the faster it is',
     friend: 100, // % of one hit's worth that hitting a friend costs
     miss: 30, // % of one hit's worth that a miss costs
+    halfAt: 0.5, // a hit this many seconds after the rival peeks out is worth half. Faster is always worth more, slower always less
   },
   shovel: {
-    type: 'team', how: 'Have the cleanest yard',
-    rivalSnow: 50, // how much the snow others throw at you counts, in % of your own snow
+    type: 'team', how: 'Get the snow out of your yard. The less is left, the more points',
+    startPoints: 50, // points for a yard with as much snow as at the start. Less snow gives more, up to 100
+    startSnow: 200, // snow in every yard at the start, only for the picture
+    mostOut: 130, // how much of it shovelling at top speed all the time takes away. Less than startSnow: a yard never gets empty
+    rivalSnow: 50, // how much a shovelful thrown at you brings back, in % of what one of your own takes away
   },
 };

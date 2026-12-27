@@ -23,7 +23,7 @@ async function bot(name) {
   let buffer = '';
   const play = async (s) => {
     const { round: r } = s;
-    const quality = Math.min(1, 0.35 + Math.random() * 0.8) * ({ tug: 0.6, curling: 0.9, shovel: 0.7 }[r.game] ?? 1);
+    const quality = Math.min(1, 0.35 + Math.random() * 0.8) * ({ tug: 0.6, curling: 0.9, shovel: 0.7, fight: 0.6 }[r.game] ?? 1);
     const time = r.duration * (0.55 + Math.random() * 0.4);
     // In Not My Snow all the snow goes to one other team.
     const rivals = s.teams.filter((x) => x.id !== s.players.find((p) => p.id === s.you).team);

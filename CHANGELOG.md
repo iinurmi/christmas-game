@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Tug of War, harder version:** it now stops only once or twice, and nobody can miss it: everything turns red, with a big STOP sign and a sound.
+- **Snowball Fight:** every hit gives more points the faster it is, down to hundredths of a second, and shows how long you took. Rivals are now always red and your own team green, with FRIEND in big letters and a heart.
+- **Not My Snow:** every yard starts with a much bigger pile, which never runs out. Throw faster than the others throw at you and it shrinks. The less snow is left, the more points, so every team gets points for its own yard.
 - **All scoring in one file:** the points of every challenge are now in `public/scoring.js`, with a plain explanation next to each number. `npm run scoring` shows them as a list, and `npm test` catches typos and impossible numbers.
 - **Every tenth of a second counts:** wherever you can finish early, the fastest player of the round gets full speed points, and the others fewer the further behind they are. Even 0.05 seconds can cost a point, but the first tenths cost the most, so a slow player never loses more than 20 of the 100 points, or 10 where being exact matters most (was 40). Doodle Decoration and Steady Pour now give speed points too. Challenges that always take the same time still have none.
 - **Your face on your elf:** on the start screen under your nickname (or later in the lobby), tap "Add your face" to take a photo with the phone's camera and fit your face in the circle, while a small elf shows how it will look. Your elf then wears your face, its edges softly fading into the elf, big enough to spot on the smallest elves, in the lobby, scores, podium and minigames, and as the big face in Candy Cruncher, so friends spot each other at once. Only players in the same room see it. It is never saved, on the server or on the phone, and it is gone when you leave or the room closes. The host can remove anyone's photo.
