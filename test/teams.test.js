@@ -254,8 +254,7 @@ test('teams can be renamed by their members and the host, and names stay with th
 
 const CURL = { game: 'curling', times: 1, duration: 9000 };
 test('curling: the team closest to the target wins, and too far is as bad as too short', () => {
-  const { aim } = GAMES.curling;
-  assert.equal(CURLING_AIM, aim);
+  const aim = CURLING_AIM;
   assert.deepEqual(livePoints(CURL, [aim, 1, 0]), [100, Math.round(70 * closeness(1)), 0]);
   const [short, far] = livePoints(CURL, [aim - 0.1, aim + 0.1, aim].slice(0, 3));
   assert.equal(short, far);

@@ -2,6 +2,7 @@
 // A game object has: draw(g, t), quality() 0..1, and optionally update(t), down(x, y), move(x, y), up(x, y), key(dir).
 // It calls env.finish() when the player is done, env.oops() on a mistake and env.good() on a hit.
 import { W, H, COLORS, CREAM, INK, bigExtras, bigFace, bigHat, box, circle, coal, elf, fitText, gift, line, mark, night, ornament, poly, room, santa, santaHat, star, text } from './art.js';
+import { SCORING, TRYING } from './scoring.js';
 
 export function seeded(seed) {
   let a = seed >>> 0;
@@ -245,7 +246,7 @@ function drop(env, r) {
   let got = 0;
   let lumps = 0;
   const FLOOR = 430;
-  const quality = () => clamp((got - lumps) / total);
+  const quality = () => clamp((got - (lumps * SCORING.drop.coal) / 100) / total);
   return {
     quality,
     move: (px) => { sack = clamp(px, 30, W - 30); },
@@ -289,7 +290,7 @@ function roof(env, r) {
     if (stopped !== null) return;
     stopped = env.time();
     const off = Math.abs(sleigh(stopped) - chimney(stopped));
-    q = off < 7 ? 1 : clamp(1 - off / 130, 0.1);
+    q = off < SCORING.roof.perfectWithin ? 1 : clamp(1 - off / SCORING.roof.zeroAt, SCORING.roof.atLeast / 100);
     if (q < 0.5) env.oops();
     env.progress(q);
     env.finish();
@@ -328,7 +329,7 @@ function list(env, r) {
   const want = (c) => c.nice !== env.twist;
   let hits = 0;
   let misses = 0;
-  const quality = () => clamp((hits - misses) / 5);
+  const quality = () => clamp(hits / 5 - (misses * SCORING.list.wrongTap) / 100);
   return {
     quality,
     down(x, y) {
@@ -366,7 +367,7 @@ function lights(env, r) {
   });
   let fixed = 0;
   let wrong = 0;
-  const quality = () => clamp((fixed - wrong * 0.5) / broken);
+  const quality = () => clamp((fixed - (wrong * SCORING.lights.wrongTap) / 100) / broken);
   return {
     quality,
     down(x, y) {
@@ -403,7 +404,7 @@ function candles(env, r) {
   const order = [...list].sort((a, b) => (env.twist ? b.h - a.h : a.h - b.h));
   let lit = 0;
   let wrong = 0;
-  const quality = () => clamp(lit / n - wrong * 0.12);
+  const quality = () => clamp(lit / n - (wrong * SCORING.candles.wrongTap) / 100);
   return {
     quality,
     down(x) {
@@ -560,7 +561,7 @@ function wrap(env, r) {
   let wrong = 0;
   let from = null;
   let shake = -9999;
-  const quality = () => clamp(done / n - wrong * 0.06);
+  const quality = () => clamp(done / n - (wrong * SCORING.wrap.wrongSwipe) / 100);
   const swipe = (dir) => {
     if (done === n) return;
     const s = steps[done];
@@ -708,11 +709,11 @@ function chute(env, r) {
       if (landed === null && t >= land) {
         landed = t;
         const off = Math.abs(x - target);
-        q = !touched ? 0 : off < 13 ? 1 : clamp(1 - off / 130, 0.1);
+        q = !touched ? 0 : off < SCORING.chute.perfectWithin ? 1 : clamp(1 - off / SCORING.chute.zeroAt, SCORING.chute.atLeast / 100);
         if (q < 0.5) env.oops();
         env.finish();
       }
-      if (landed === null && touched) env.progress(clamp(1 - Math.abs(x - target) / 130) * clamp(t / land) * 0.9);
+      if (landed === null && touched) env.progress(clamp(1 - Math.abs(x - target) / SCORING.chute.zeroAt) * clamp(t / land) * 0.9);
     },
     draw(g, t) {
       night(g, t, H);
@@ -768,7 +769,7 @@ function shop(env, r) {
   const spent = () => Object.values(basket).reduce((s, k) => s + k.price, 0);
   let wrong = 0;
   let broke = { at: -9999 };
-  const quality = () => clamp(Object.keys(basket).length / n - wrong * 0.08);
+  const quality = () => clamp(Object.keys(basket).length / n - (wrong * SCORING.shop.overBudget) / 100);
   return {
     quality,
     down(x, y) {
@@ -823,7 +824,8 @@ function deer(env, r) {
   const hold = (id, d) => { release(id); holds.push([id, d]); touched = true; env.sfx('swish'); };
   const side = (x) => (x < W / 2 ? -1 : 1);
   const steer = () => holds.at(-1)?.[1] ?? 0;
-  // Every moment in the saddle gives half its points for staying on and half for sitting upright.
+  // Every moment in the saddle gives a part of its points for staying on and the rest for sitting upright.
+  const STAY = SCORING.deer.stayingOn / 100;
   const upright = () => clamp(1 - (Math.abs(lean) - 0.08) / 0.6);
   const steps = Math.floor((env.duration - 10 - FREE) / 5);
   let earned = 0;
@@ -844,7 +846,7 @@ function deer(env, r) {
         }
         spin = (spin + (lean * 3.4 + steer() * PULL) * 0.005) * DRAG;
         lean += spin * 0.005;
-        if (Math.abs(lean) > 1.05) { fell = at; env.oops(); env.finish(); } else if (at >= FREE) earned += 0.5 + 0.5 * upright();
+        if (Math.abs(lean) > 1.05) { fell = at; env.oops(); env.finish(); } else if (at >= FREE) earned += STAY + (1 - STAY) * upright();
       }
       env.progress(quality());
     },
@@ -911,7 +913,7 @@ function snowball(env, r) {
   let ball = null;
   let hits = 0;
   let misses = 0;
-  const quality = () => clamp(hits / need - misses * 0.05);
+  const quality = () => clamp(hits / need - (misses * SCORING.snowball.miss) / 100);
   const settle = (t) => {
     if (!ball || t < ball.at + FLIGHT) return;
     const [x, y] = target(ball.at + FLIGHT);
@@ -990,7 +992,7 @@ export function likeness(strokes, shape) {
   const a = fit(mine);
   const b = fit(dots(shape));
   const away = (from, to) => from.reduce((sum, p) => sum + Math.min(...to.map((q) => dist(p[0], p[1], q[0], q[1]))), 0) / from.length;
-  return clamp(1 - (Math.max(away(a, b), away(b, a)) - 5) / 21);
+  return clamp(1 - (Math.max(away(a, b), away(b, a)) - SCORING.draw.perfectWithin) / (SCORING.draw.zeroAt - SCORING.draw.perfectWithin));
 }
 function draw(env, r) {
   const names = Object.keys(SHAPES);
@@ -1200,7 +1202,7 @@ function ham(env, r) {
   const run = 2300 / env.speed;
   const HAM = [W / 2, 268];
   const last = env.duration - run - 250;
-  const QUICK = 0.4; // bonked before this much of the way to the ham: full points
+  const QUICK = SCORING.ham.quickBefore / 100; // bonked before this much of the way to the ham: full points
   const cats = env.twist ? shuffle([1, 1, 1, 0, 0, 0, 0, 0, 0, 0], r) : [];
   const guests = Array.from({ length: n }, (_, i) => {
     const a = r() * Math.PI * 2;
@@ -1217,7 +1219,7 @@ function ham(env, r) {
   let wrong = 0;
   let bites = 0;
   let spoon = { at: -9999, x: 0, y: 0 };
-  const quality = () => clamp((points - wrong * 0.5) / total);
+  const quality = () => clamp((points - (wrong * SCORING.ham.kitten) / 100) / total);
   return {
     quality,
     down(x, y) {
@@ -1228,10 +1230,10 @@ function ham(env, r) {
       k[1].state = 'bonk';
       k[1].end = t;
       if (k[1].cat) { wrong++; env.oops(); } else {
-        // The closer the mouse got, the fewer points: down to half right next to the ham.
+        // The closer the mouse got, the fewer points: down to `lateMouse` right next to the ham.
         const p = (t - k[1].at) / run;
         k[1].quick = p <= QUICK;
-        points += 1 - 0.5 * clamp((p - QUICK) / (1 - QUICK));
+        points += 1 - (1 - SCORING.ham.lateMouse / 100) * clamp((p - QUICK) / (1 - QUICK));
         env.good();
       }
       env.progress(quality());
@@ -1319,7 +1321,7 @@ function sproutPic(g, x, y, s, turn = 0) {
 function sprout(env, r) {
   const n = 6;
   const PAN = [W / 2 + 62, 372];
-  const PERFECT = 60; // this many ms early or late still counts as perfect
+  const PERFECT = SCORING.sprout.perfectWithin; // this many ms early or late still counts as perfect
   const gap = (env.duration - 500 - 1500) / (n - 1);
   // In the trickier version some sprouts are thrown in a slow, high arc.
   const lobs = env.twist ? shuffle([1, 1, 1, 0, 0, 0], r) : [];
@@ -1342,8 +1344,8 @@ function sprout(env, r) {
     if (off > 170) { b.state = 'whiff'; miss = { at: t, label: 'too soon!' }; env.sfx('swish'); return; }
     b.state = 'hit';
     b.end = t;
-    // Full points on time, then fewer the further off: down to 0.25 for a sprout that is only just hit.
-    b.q = off <= PERFECT ? 1 : 1 - (0.75 * (off - PERFECT)) / (170 - PERFECT);
+    // Full points on time, then fewer the further off: down to `atLeast` for a sprout that is only just hit.
+    b.q = off <= PERFECT ? 1 : 1 - ((1 - SCORING.sprout.atLeast / 100) * (off - PERFECT)) / (170 - PERFECT);
     b.side = b.q === 1 ? 0 : Math.sign(t - b.at); // early hits fly off to the left, late ones to the right
     env.good();
     env.progress(quality());
@@ -1425,7 +1427,7 @@ function hockey(env, r) {
   let tip = null;
   let goals = 0;
   let misses = 0;
-  const quality = () => clamp(goals / need - misses * 0.05);
+  const quality = () => clamp(goals / need - (misses * SCORING.hockey.miss) / 100);
   const shoot = (x) => {
     if (puck || goals === need) return;
     puck = { x: clamp(x, -40, W + 40), at: env.time() };
@@ -2314,7 +2316,7 @@ function pekoni(env, r) {
     k.dash = Math.max(150, dist(...k.from, ...k.to) / (0.36 * pace()));
     k.d = k.to[0] < k.from[0] ? -1 : 1;
   };
-  const quality = () => clamp(hits / NEED - wrong * 0.05);
+  const quality = () => clamp(hits / NEED - (wrong * SCORING.pekoni.miss) / 100);
   return {
     quality,
     down(x, y) {
@@ -2392,7 +2394,7 @@ function pekoni(env, r) {
 function wine(env, r) {
   const REVEAL = 850 / env.speed;
   const FLOOR = 452;
-  const EDGE = 1.05; // a hair over the line still counts as perfect
+  const EDGE = SCORING.wine.perfectTo / 100; // a hair over the line still counts as perfect
   const lines = shuffle([0.4, 0.55, 0.7, 0.8], r);
   const cups = shuffle([850, 1350, 2000], r).map((base, i) => {
     const full = base * (0.88 + r() * 0.24); // ms of pouring at normal speed
@@ -2402,11 +2404,12 @@ function wine(env, r) {
   let i = 0;
   let since = null; // when the pouring started
   const level = (c, t) => c.wine + (c === cups[i] && since !== null ? Math.max(0, t - since) / c.full : 0);
+  const [full, zero, least, over] = [SCORING.wine.perfectFrom / 100, SCORING.wine.zeroAt / 100, SCORING.wine.atLeast / 100, SCORING.wine.overAtMost / 100];
   const score = (c, t) => {
     const p = level(c, t) / c.aim; // 1 is right on the line
     if (!p) return 0;
-    if (p > EDGE) return clamp(0.35 - (p - EDGE), 0.1); // a bit over is worth much less than a bit under, but never nothing
-    return clamp((p - 0.25) / 0.7, 0.1); // the closer to the line, the more points
+    if (p > EDGE) return clamp(over - (p - EDGE), least); // a bit over is worth much less than a bit under, but never nothing
+    return clamp((p - zero) / (full - zero), least); // the closer to the line, the more points
   };
   const total = (t) => clamp(cups.reduce((sum, c) => sum + score(c, t), 0) / 3);
   const start = () => { if (since === null && !cups[i].done) { since = env.time(); env.sfx('swish'); } };
@@ -2539,9 +2542,10 @@ function saw(env, r) {
   let rubbed = 0;
   let blade = 0;
   let stroke = -9999;
-  const quality = () => clamp(trees.reduce((sum, k) => sum + (k.done ? k.done.score : 0.2 * clamp(k.cut / k.creak)), 0) / n);
+  const [exact, zero, least] = [SCORING.saw.perfectWithin / 100, SCORING.saw.zeroAt / 100, SCORING.saw.atLeast / 100];
+  const quality = () => clamp(trees.reduce((sum, k) => sum + (k.done ? k.done.score : least * clamp(k.cut / k.creak)), 0) / n);
   /** Stopping right on the mark is worth 1. Getting crushed still gives points: more if the saw stopped soon after the snap. */
-  const judge = (k) => (k.broke === null ? clamp(1 - (Math.abs(k.cut - k.aim) - 0.025) / 0.24, 0.2) : clamp(0.5 - (k.cut - k.snap) * 2.5, 0.15));
+  const judge = (k) => (k.broke === null ? clamp(1 - (Math.abs(k.cut - k.aim) - exact) / (zero - exact), least) : clamp(SCORING.saw.crushedAtMost / 100 - (k.cut - k.snap) * 2.5, SCORING.saw.crushedAtLeast / 100));
   const stop = (t) => {
     const k = trees[i];
     from = null;
@@ -2670,7 +2674,7 @@ function delivery(env, r) {
   const drops = [];
   let strays = 0;
   let pressed = [-9999, -9999];
-  const quality = () => clamp(kids.reduce((sum, k) => sum + (k.got?.score || 0), 0) / n - strays * 0.03);
+  const quality = () => clamp(kids.reduce((sum, k) => sum + (k.got?.score || 0), 0) / n - (strays * SCORING.delivery.stray) / 100);
   const drop = (twig) => {
     const t = env.time();
     if (drops.length && t < drops.at(-1).at + COOL) return;
@@ -2692,7 +2696,7 @@ function delivery(env, r) {
         const off = kid ? Math.abs(kid.x - d.x) : 999;
         if (off > NEAR) { strays++; d.stray = true; env.oops(); } else {
           const right = kid.bad === d.twig;
-          kid.got = { at, right, twig: d.twig, score: right ? clamp(1 - (off - 18) / 56) : 0 };
+          kid.got = { at, right, twig: d.twig, score: right ? clamp(1 - (off - SCORING.delivery.perfectWithin) / (SCORING.delivery.zeroAt - SCORING.delivery.perfectWithin)) : -SCORING.delivery.wrongItem / 100 };
           if (right) env.good();
           else env.oops();
         }
@@ -2808,7 +2812,7 @@ function tug(env, r) {
     last = t;
     if (isRed(t, 250)) { // a moment to react
       slip = t;
-      pulls = Math.max(0, pulls - 1);
+      pulls = Math.max(0, pulls - SCORING.tug.redTap);
       env.oops();
     } else if (!isRed(t)) {
       pulls++;
@@ -2948,7 +2952,7 @@ function fight(env, r) {
   let wrong = 0;
   let missed = 0;
   let ball = null;
-  const quality = () => clamp((pops.filter((p) => p.hit !== null && !p.mate).length - wrong - missed * 0.3) / total);
+  const quality = () => clamp((pops.filter((p) => p.hit !== null && !p.mate).length - (wrong * SCORING.fight.friend + missed * SCORING.fight.miss) / 100) / total);
   const { follow, won } = contest(env, quality);
   const showing = (p, t) => t >= p.at && t < p.at + up && p.hit === null;
   return {
@@ -3003,7 +3007,8 @@ function fight(env, r) {
 /** How much snow each yard has (0-1), from teams as { id, work, thrown }. Keep the same as `yardStrengths` in src/logic.js. */
 export const yardSnow = (teams) => teams.map((team) => {
   const landed = teams.reduce((sum, x) => sum + (x === team ? 0 : x.thrown[team.id] ?? 0), 0) / Math.max(1, teams.length - 1);
-  return Math.round(100 * ((1 - team.work + 0.5 * landed) / 1.5)) / 100;
+  const part = SCORING.shovel.rivalSnow / 100;
+  return Math.round(100 * ((1 - team.work + part * landed) / (1 + part))) / 100;
 });
 /** Opens over a yard in the harder version, and snow bounces off. `open` is 0-1. */
 function umbrella(g, x, y, size, open) {
@@ -3107,7 +3112,7 @@ function shovel(env, r) {
       const ease = 1 - Math.exp(-Math.max(0, now - drawn) / 220);
       drawn = now;
       const teams = yards().map((team) => {
-        const old = shown.get(team.id) ?? 1 / 1.5;
+        const old = shown.get(team.id) ?? 1 / (1 + SCORING.shovel.rivalSnow / 100);
         const depth = old + (team.snow - old) * ease;
         shown.set(team.id, depth);
         return { ...team, depth, value: 1 - depth };
@@ -3530,7 +3535,7 @@ function photo(env, r) {
     if (snap !== null || t < 600) return; // the camera wakes up
     snap = t;
     spoilt = people.filter((p) => faceOf(p, t) || hidden(p, t)).length;
-    q = [1, 0.6, 0.35, 0.15][spoilt] ?? 0.05;
+    q = (SCORING.photo.spoilt[spoilt] ?? SCORING.photo.spoilt.at(-1)) / 100;
     env.sfx('swish');
     if (spoilt) env.oops(); else env.good();
     env.progress(q);
@@ -3640,7 +3645,7 @@ function nose(env, r) {
     const p = grown(k, t);
     if (!drip(k) || drip(k).done || p < 0.08 || p >= 1) return;
     env.sfx('swish');
-    end(k, t, p, clamp((p - 0.2) / 0.68, 0.1));
+    end(k, t, p, clamp((p - SCORING.nose.zeroAt / 100) / ((SCORING.nose.perfectFrom - SCORING.nose.zeroAt) / 100), SCORING.nose.atLeast / 100));
   };
   return {
     quality,
@@ -3786,7 +3791,7 @@ function mug(env, r) {
         const at = k.at + SLIDE;
         k.off = k.d - elfAt(mugs.length - 1, at);
         k.spot = elfAt(mugs.length - 1, at);
-        k.score = k.d > EDGE ? 0 : clamp(1 - (Math.abs(k.off) - 14) / 95);
+        k.score = k.d > EDGE ? 0 : clamp(1 - (Math.abs(k.off) - SCORING.mug.perfectWithin) / (SCORING.mug.zeroAt - SCORING.mug.perfectWithin));
         if (k.score >= 0.5) env.good(); else env.oops();
         env.progress(quality());
       }
@@ -3840,8 +3845,8 @@ function mug(env, r) {
 }
 
 // ---------- Christmas Curling: every team rubs the ice in front of its own ham ----------
-/** Where the target is (0-1). Keep the same as GAMES.curling.aim in src/logic.js. */
-export const CURLING_AIM = 0.65;
+/** Where the target is (0-1). */
+export const CURLING_AIM = SCORING.curling.target / 100;
 /** 1 is right on the target. Too far is as bad as too short. Keep the same as in src/logic.js. */
 export const closeness = (x) => Math.round(100 * clamp(1 - Math.abs(x - CURLING_AIM) / CURLING_AIM)) / 100;
 /** The ham is where the average of the team has rubbed it. It glides on after every rub, and nobody may touch the ice at the end. */
@@ -3943,8 +3948,8 @@ function curling(env, r) {
 const MAKERS = { drop, roof, list, lights, candles, tree, globe, wrap, board, chute, shop, deer, snowball, draw, brush, ham, sprout, hockey, candy, traffic, railway, porridge, swap, pekoni, wine, saw, delivery, photo, nose, mug, tug, curling, fight, shovel, flight };
 /** The minigame's own scoring, without the points for trying. */
 export const rawGame = (id, env) => MAKERS[id](env, seeded(env.seed));
-/** Lifts only the lowest results: 0 becomes 0.2, a half stays about the same and 1 stays 1. */
-export const lift = (q) => q + 0.2 * (1 - q) ** 3;
+/** Lifts only the lowest results: 0 becomes TRYING, a half stays about the same and 1 stays 1. */
+export const lift = (q) => q + (TRYING / 100) * (1 - q) ** 3;
 /** One bad round must not cost the whole game, so everyone who tries gets some points. Doing nothing still gives none. */
 export function makeGame(id, env) {
   if (INFO[id].teams) return rawGame(id, env); // teams are compared with each other, see livePoints in src/logic.js
