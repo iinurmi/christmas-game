@@ -35,7 +35,8 @@ test('scoring: speed is worth a part of the points in a race, multiplied in spec
 
 test('the pace of bots is a sensible part of the round', () => {
   for (const [id, { pace, minMs, ms }] of Object.entries(GAMES)) {
-    assert.equal(Boolean(pace), speedPointsOf(id) > 0, `${id}: bots need a pace where speed counts`);
+    // Family Photo counts speed in its own way, but still ends early.
+    assert.equal(Boolean(pace), speedPointsOf(id) > 0 || id === 'photo', `${id}: bots need a pace where speed counts`);
     if (pace) assert.ok(pace[0] > 0 && pace[0] < pace[1] && pace[1] <= 1 && (id === 'roof' || pace[0] * ms >= minMs), id);
   }
 });

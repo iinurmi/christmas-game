@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Family Photo:** the sooner you snap after everybody smiles, the more points: up to 10% more than at the last moment.
 - **Tug of War, harder version:** it now stops only once or twice, and nobody can miss it: everything turns red, with a big STOP sign and a sound.
 - **Snowball Fight:** every hit gives more points the faster it is, down to hundredths of a second, and shows how long you took. Rivals are now always red and your own team green, with FRIEND in big letters and a heart.
 - **Not My Snow:** every yard starts with a much bigger pile, which never runs out. Throw faster than the others throw at you and it shrinks. The less snow is left, the more points, so every team gets points for its own yard.

@@ -31,6 +31,7 @@ test('scoring.js: numbers are possible', () => {
     for (const key of ['atLeast', 'stayingOn', 'lateMouse', 'overAtMost', 'crushedAtMost', 'crushedAtLeast', 'target']) if (key in x) number(x[key], 0, 100, `${id} ${key}`);
     if (id === 'ham') number(x.quickBefore, 0, 99, 'ham quickBefore');
     if (id === 'wine') number(x.perfectTo, 100, 130, 'wine perfectTo');
+    if (id === 'photo') number(x.slow, 0, 100, 'photo slow');
     if (id === 'fight') number(x.halfAt, 0.05, 5, 'fight halfAt');
     if (id === 'shovel') { number(x.startPoints, 0, 99, 'shovel startPoints'); number(x.mostOut, 1, x.startSnow, 'shovel mostOut'); }
     if (id === 'curling') number(x.target, 1, 100, 'curling target');
