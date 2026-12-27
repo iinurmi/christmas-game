@@ -102,7 +102,9 @@ export const SCORING = {
     crushedAtLeast: 15,
   },
   photo: {
-    type: 'skill', how: 'Take the photo when everybody looks good',
+    type: 'skill', how: 'Take the photo as soon as everybody looks good',
+    speedPoints: 0, // speed counts from the moment everybody smiles instead, see `slow`
+    slow: 10, // % off a perfect photo taken at the last moment of the smile. Half of it halfway, and nothing right at the start
     spoilt: [100, 60, 35, 15, 5], // % when 0, 1, 2, 3, or more people look silly
   },
   mug: {

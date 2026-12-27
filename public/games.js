@@ -3574,6 +3574,11 @@ function photo(env, r) {
     snap = t;
     spoilt = people.filter((p) => faceOf(p, t) || hidden(p, t)).length;
     q = (SCORING.photo.spoilt[spoilt] ?? SCORING.photo.spoilt.at(-1)) / 100;
+    const smile = windows.find(([from, to]) => t >= from && t < to);
+    if (!spoilt && smile) {
+      const took = t - smile[0]; // how long everybody had been smiling
+      q *= 1 - (SCORING.photo.slow / 100) * (took / (smile[1] - smile[0]));
+    }
     env.sfx('swish');
     if (spoilt) env.oops(); else env.good();
     env.progress(q);

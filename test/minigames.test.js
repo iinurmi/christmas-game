@@ -686,12 +686,17 @@ test('photo: a perfect photo is possible more than once, and most moments are no
     let moments = 0;
     let runs = 0;
     let was = false;
+    let last = 0;
     let n = 0;
     for (let t = 600; t < s0.env.duration - 1000; t += 40, n++) {
       const s = setup('photo', seed, twist);
       s.tick(t, false);
       s.game.down(0, 0);
-      const ok = s.game.quality() === 1;
+      const q = s.game.quality();
+      const ok = q >= 0.9;
+      if (ok && was) assert.ok(q < last, `seed ${seed}: every moment later gives less`);
+      if (ok && !was) assert.ok(q > 0.98, `seed ${seed}: right after everybody smiles gives nearly everything`);
+      last = q;
       if (ok) { good++; runs++; }
       if (ok && !was) moments++;
       if (!ok && was) { assert.ok(runs * 40 >= 300 || twist, `seed ${seed}: long enough to react`); runs = 0; }
