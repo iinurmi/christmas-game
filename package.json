@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "dev": "node scripts/dev.js",
     "test": "node --test test/*.test.js",
+    "scoring": "node scripts/scoring.js",
     "bots": "node scripts/bots.js",
     "docker:test": "bash scripts/docker-smoke-test.sh"
   },
