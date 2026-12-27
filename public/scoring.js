@@ -149,8 +149,8 @@ export const SCORING = {
     stray: 3, // % off the result for each drop that reaches nobody
   },
   nose: {
-    type: 'fixed', how: 'Sniff at the last moment. Too late gives 0',
-    perfectFrom: 88, // % of the drip's way from where a sniff is perfect
+    type: 'fixed', how: 'Sniff when the drip touches the almond. Too late gives 0',
+    perfectFrom: 88, // % of the drip's way where it touches the almond, and a sniff is perfect
     zeroAt: 20, // the result falls towards 0 at this % of the way
     atLeast: 10, // % for any sniff that was not too late
   },

@@ -221,7 +221,7 @@ export const INFO = {
   saw: { title: 'Timber!', verb: 'SAW!', line: 'stop in time', change: 'More trees!', fail: 'stars', win: 'Clean cut!', lose: 'Flattened!' },
   delivery: { title: 'Special Delivery', verb: 'DROP!', line: 'presents or twigs', change: 'Faster and faster!', fail: 'snow', win: 'Special delivery!', lose: 'Return to sender!' },
   photo: { title: 'Family Photo', verb: 'SNAP!', line: 'when everyone smiles', change: 'Mind the cat!', fail: 'stars', win: 'Say cheese!', lose: 'Who blinked?' },
-  nose: { title: "Santa's Runny Nose", verb: 'SNIFF!', line: 'just in time', change: 'Two Santas!', fail: 'snow', win: 'Clean porridge!', lose: 'Extra topping!' },
+  nose: { title: "Santa's Runny Nose", verb: 'SNIFF!', line: 'catch the almond', change: 'Two Santas!', fail: 'snow', win: 'Lucky almond!', lose: 'Extra topping!' },
   mug: { title: 'Glögi Slide', verb: 'SLIDE!', line: 'to the elf', change: 'Moving elf!', fail: 'stars', win: 'Kippis!', lose: 'Still thirsty!' },
   tug: { title: 'Tug of War', verb: 'PULL!', line: 'tap tap tap', twistLine: 'stop on red', change: 'Stop on red!', back: 'No stops!', fail: 'snow', win: 'Heave-ho!', lose: 'Face first!', teams: true },
   curling: { title: 'Christmas Curling', verb: 'RUB!', line: 'stop on target', change: 'Slippery ice!', fail: 'snow', win: 'Bullseye ham!', lose: 'Off target!', teams: true },
@@ -3637,7 +3637,22 @@ function photo(env, r) {
   };
 }
 
-// ---------- Santa's Runny Nose: sniff at the last moment ----------
+// ---------- Santa's Runny Nose: sniff when the drip touches the almond in the porridge ----------
+function almond(g, x, y, s, turn = 0) {
+  big(g, x, y, s, () => {
+    g.rotate(turn);
+    for (const [grow, color] of [[3, INK], [0, '#b8723a']]) {
+      g.beginPath();
+      g.moveTo(-17 - grow * 1.4, 0);
+      g.quadraticCurveTo(-2, -15 - grow * 1.6, 13 + grow, -5 - grow * 0.6);
+      g.quadraticCurveTo(19 + grow, 0, 13 + grow, 5 + grow * 0.6);
+      g.quadraticCurveTo(-2, 15 + grow * 1.6, -17 - grow * 1.4, 0);
+      g.fillStyle = color;
+      g.fill();
+    }
+    for (const d of [-3, 2]) line(g, [[-9, d * 0.5], [9, d]], '#e0a566', 2);
+  });
+}
 /** Santa's head from close by, centred on the nose. `p` is how far the drip has come (0-1), `sniff` 1 to 0 right after a sniff. */
 function noseSanta(g, p, sniff, t) {
   circle(g, 0, -28, 74, '#f7cda8');
@@ -3660,15 +3675,16 @@ function noseSanta(g, p, sniff, t) {
 }
 function nose(env, r) {
   const GAP = 650 / env.speed;
-  const LONG = 122; // the drip lets go where the beard ends
-  const FALL = 260;
   const BOWL = 432;
+  const ALMOND = 424;
+  const CATCH = SCORING.nose.perfectFrom / 100; // from here on the drip touches the almond
   const santas = (env.twist ? [92, 268] : [W / 2]).map((x, i) => ({
-    x, y: env.twist ? 226 : 194, s: env.twist ? 0.72 : 1,
+    x, y: env.twist ? 165 + r() * 105 : 162 + r() * 96, s: env.twist ? 0.72 : 1, // the higher Santa stands, the longer the drip
     drips: shuffle(env.twist ? [1500, 1900, 2300] : [1100, 1400, 1700, 2000], r)
       .map((ms) => ({ ms: ms / env.speed, a: (0.35 + r() * 0.5) * (r() < 0.5 ? -1 : 1), turns: 1 + Math.floor(r() * 2), done: null })),
     n: 0, start: (300 + i * 900) / env.speed,
   }));
+  for (const k of santas) k.long = ((ALMOND - k.y) / k.s - 14) / ((CATCH + 1) / 2); // the drip is right on the almond in the middle of the perfect time
   const all = santas.flatMap((k) => k.drips);
   const drip = (k) => k.drips[k.n];
   /** It grows in fits and starts, so counting does not help. */
@@ -3711,6 +3727,7 @@ function nose(env, r) {
         const p = grown(k, t);
         const age = d.done ? t - d.done.at : 9999;
         const fell = Boolean(d.done) && d.done.p >= 1;
+        const caught = Boolean(d.done) && !fell && d.done.p >= CATCH;
         const spoilt = k.drips.filter((x) => x.done?.p >= 1).length;
         big(g, k.x, 0, 1, () => { // the porridge, greener with every drop
           const s = env.twist ? 0.78 : 1;
@@ -3725,9 +3742,9 @@ function nose(env, r) {
           g.strokeStyle = '#b8393a';
           g.lineWidth = 5;
           g.stroke();
-          if (!spoilt) poly(g, [[-12, BOWL - 4], [10, BOWL - 6], [14, BOWL + 4], [-9, BOWL + 6]], '#ffd84f'); // a lump of butter
-          if (fell && age > FALL && age < FALL + 400) for (let i = 0; i < 7; i++) {
-            const q = (age - FALL) / 400;
+          if (!caught && p < CATCH) almond(g, 0, ALMOND + 3 + Math.sin(t / 300) * 1.5, (env.twist ? 0.85 : 1.1) * clamp((t - k.start) / 180), -0.15); // a new one bobs up for every drip
+          if (fell && age < 400) for (let i = 0; i < 7; i++) {
+            const q = age / 400;
             circle(g, (i - 3) * 22 * q, BOWL - Math.sin(q * Math.PI) * (34 + (i % 3) * 16), 6, '#9ccc3c');
           }
         });
@@ -3735,33 +3752,32 @@ function nose(env, r) {
         const shiver = p > 0.8 ? Math.sin(t / 22) * (p - 0.8) * 14 : 0;
         big(g, k.x, k.y, k.s, () => {
           noseSanta(g, fell ? 0.9 * clamp(1 - age / 600) : p, sniffing, t);
-          const len = sniffing ? d.done.p * clamp(1 - age / 150) : p;
+          const len = sniffing ? d.done.p * clamp(1 - age / (caught ? 280 : 150)) : p;
           if (len > 0.02) {
-            const y = 14 + len * LONG;
+            const y = 14 + len * k.long;
             const fat = 7 + len * 7;
             for (const [grow, color] of [[3.5, '#4d7a1e'], [0, '#a9dc48']]) {
               line(g, [[-5, 12], [shiver / 2, y * 0.55], [shiver, y]], color, 8 - len * 3 + grow * 2);
               circle(g, shiver, y, fat + grow, color);
             }
             circle(g, shiver - 3, y - 3, 3, '#e9ffb8');
+            if (caught || p >= CATCH) almond(g, shiver, y + 3, 1.1, -0.15 + (caught ? age / 90 : 0)); // stuck to the drip
           }
           circle(g, 0, 0, 25 - sniffing * 4, '#e8604f');
           circle(g, -8, -9, 6, '#ffb5a6');
           if (sniffing) for (const e of [-1, 1]) line(g, [[e * 30, 18], [e * 44, 24]], INK, 3);
         });
-        if (fell && age < FALL) {
-          const from = k.y + (14 + LONG) * k.s;
-          circle(g, k.x, from + (BOWL - from) * (age / FALL) ** 2, 14 * k.s + 2, '#4d7a1e');
-          circle(g, k.x, from + (BOWL - from) * (age / FALL) ** 2, 14 * k.s - 1, '#a9dc48');
-        }
         if (d.done && age < 620) {
           const s = d.done.score;
-          fitText(g, fell ? 'PLOP!' : s > 0.95 ? 'Perfect!' : s >= 0.5 ? 'Sniff!' : 'Too early!', k.x, 366 - age * 0.02, env.twist ? 32 : 44, env.twist ? 168 : 320, s >= 0.5 ? '#ffd84f' : '#ffb3ab', { outline: INK });
+          fitText(g, fell ? 'PLOP!' : caught ? 'Perfect!' : s >= 0.5 ? 'So close!' : 'Too early!', k.x, 460 - age * 0.02, env.twist ? 32 : 44, env.twist ? 168 : 320, s >= 0.5 ? '#ffd84f' : '#ffb3ab', { outline: INK });
         }
         k.drips.forEach((x, i) => {
           const cx = k.x + (i - (k.drips.length - 1) / 2) * 30;
           circle(g, cx, 494, 10, 'rgba(27,33,69,.25)');
-          if (x.done) mark(g, x.done.score >= 0.5, cx, 494, 10);
+          if (x.done?.p >= CATCH && x.done.p < 1) {
+            circle(g, cx, 494, 12, '#fff4dd');
+            almond(g, cx, 494, 0.55, -0.6);
+          } else if (x.done) mark(g, x.done.score >= 0.5, cx, 494, 10);
         });
       }
     },
