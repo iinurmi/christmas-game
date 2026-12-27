@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import {
   BOT_NAMES, BOT_SKILLS, CODE_LETTERS, GAMES, HttpError, MAX_PLAYERS, MIN_TEAM_PLAYERS, TEAM_NAMES, TEAM_SIZES, bad, botResult, buildRounds, checkResult, checkThrown, cleanFace, cleanGames, cleanName, cleanTeamName, giveAwards, livePoints, playable, ranking,
-  scoreResult, settleTeams, shuffleTeams, teamPoints, uniqueName, yardStrengths,
+  fastestTime, scoreResult, settleTeams, shuffleTeams, teamPoints, uniqueName, yardStrengths,
 } from './logic.js';
 
 export const CHARACTER_COUNT = 10; // must match CHARACTERS in public/art.js, and be at least MAX_PLAYERS
@@ -170,8 +170,9 @@ export function createRooms(options = {}) {
       ? yardStrengths(playing.map((team, i) => ({ id: team.id, work: work[i], thrown: Object.fromEntries(playing.map((x) => [x.id, average(team, (res) => res.thrown?.[x.id])])) })))
       : work;
     const shared = new Map(live && livePoints(r, strengths).map((points, i) => [playing[i].id, points]));
+    const fastest = fastestTime(list.map((p) => p.result));
     for (const p of list) {
-      p.points = live ? shared.get(p.team) ?? 0 : scoreResult(r, p.result);
+      p.points = live ? shared.get(p.team) ?? 0 : scoreResult(r, p.result, fastest);
       p.score += p.points;
       p.stats.best = Math.max(p.stats.best, p.points);
       if (p.result) {

@@ -2,11 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { GAMES, scoreResult, speedOf } from '../src/logic.js';
+import { GAMES, fastestTime, scoreResult, speedPointsOf } from '../src/logic.js';
 import { INFO } from '../public/games.js';
-import { SCORING, TEAM_GAMES, TRYING, TYPES } from '../public/scoring.js';
+import { HALF_SPEED_AT, SCORING, TEAM_GAMES, TRYING, TYPES } from '../public/scoring.js';
 
-const GENERAL = ['type', 'how', 'speedPoints', 'fullSpeedAt', 'noSpeedAt'];
+const GENERAL = ['type', 'how', 'speedPoints'];
 const number = (v, min, max, name) => assert.ok(typeof v === 'number' && v >= min && v <= max, `${name} must be a number from ${min} to ${max}, not ${v}`);
 
 test('scoring.js: every challenge is there with a known type and an explanation', () => {
@@ -31,6 +31,8 @@ test('scoring.js: numbers are possible', () => {
     for (const key of ['atLeast', 'stayingOn', 'lateMouse', 'overAtMost', 'crushedAtMost', 'crushedAtLeast', 'target']) if (key in x) number(x[key], 0, 100, `${id} ${key}`);
     if (id === 'ham') number(x.quickBefore, 0, 99, 'ham quickBefore');
     if (id === 'wine') number(x.perfectTo, 100, 130, 'wine perfectTo');
+    if (id === 'fight') number(x.halfAt, 0.05, 5, 'fight halfAt');
+    if (id === 'shovel') { number(x.startPoints, 0, 99, 'shovel startPoints'); number(x.mostOut, 1, x.startSnow, 'shovel mostOut'); }
     if (id === 'curling') number(x.target, 1, 100, 'curling target');
   }
   const { spoilt } = SCORING.photo;
@@ -44,15 +46,25 @@ test('scoring.js: every number is used by the game, and no number is missing', (
   assert.deepEqual(written.sort(), [...used].sort());
 });
 
-test('faster is better wherever a challenge can be finished early, but never by more than its speed points', () => {
-  for (const [id, x] of Object.entries(SCORING)) {
-    const { points, quick, slow } = speedOf(id);
-    if (!points) continue;
-    assert.ok(quick > 0 && quick < slow && slow <= 1, `${id}: fullSpeedAt must be less than noSpeedAt, both 1-100`);
-    assert.ok(id === 'roof' || quick * GAMES[id].ms >= GAMES[id].minMs, `${id}: full speed points must be possible`);
-    const at = (share) => scoreResult({ game: id, duration: 8000, times: 1 }, { quality: 1, timeMs: share * 8000 });
-    assert.equal(at(quick), 100, id);
-    assert.equal(at(slow), Math.round(100 - points), id);
-    if (points >= 5) assert.ok(at(quick) > at((quick + slow) / 2) && at((quick + slow) / 2) > at(slow), `${id} ${x.type}`);
+test('scoring.js: the fastest gets full points, small differences count, and slow players are not left far behind', () => {
+  number(HALF_SPEED_AT, 0.1, 10, 'HALF_SPEED_AT');
+  for (const id of Object.keys(SCORING)) {
+    const most = speedPointsOf(id);
+    const at = (behind, quality = 1) => scoreResult({ game: id, duration: 9000, times: 1 }, { quality, timeMs: 2000 + behind }, 2000);
+    assert.equal(at(0), 100, id);
+    for (let ms = 0; ms < 6900; ms += 50) assert.ok(at(ms) >= at(ms + 50) && at(ms) >= 100 - most, `${id} ${ms}`);
+    assert.equal(at(7000), 100 - most, `${id}: running out of time gives no speed points`);
+    if (!most) continue;
+    assert.ok(at(0) > at(50) && at(50) > at(300), `${id}: 0.05 seconds must show`);
+    if (most >= 20) assert.ok(at(50) > at(100) && at(100) > at(150), `${id}: every 0.05 seconds must show near the top`);
+    assert.ok(at(0) - at(1000) > at(1000) - at(2000), `${id}: the first second costs the most`);
+    assert.ok(at(0, 0.6) < at(5000), `${id}: quick but bad must not beat slow and perfect`);
   }
+});
+
+test('only a decent result can be the fastest one that the others are compared with', () => {
+  const r = (quality, timeMs) => ({ quality, timeMs });
+  assert.equal(fastestTime([r(0.2, 500), null, r(1, 3000), r(0.8, 2500)]), 2500);
+  assert.equal(fastestTime([r(0.2, 900), r(0.3, 1200)]), 900, 'if nobody did well, the fastest of all');
+  assert.equal(scoreResult({ game: 'roof', duration: 7000, times: 1 }, null, fastestTime([])), 0);
 });

@@ -134,6 +134,70 @@ test('shovel: the cleanest yard wins, and phones and the server agree on it', ()
   }
 });
 
+test('shovel: throwing twice as fast as the other team empties your yard, and less snow gives more points', () => {
+  const two = [{ id: 0, work: 0.5, thrown: { 1: 0.5 } }, { id: 1, work: 0.25, thrown: { 0: 0.25 } }];
+  assert.deepEqual(yardSnow(two), [0.31, 0.5]);
+  assert.deepEqual(livePoints({ game: 'shovel', times: 1 }, yardStrengths(two)), [69, 50]);
+  assert.deepEqual(livePoints({ game: 'shovel', times: 2 }, yardStrengths(two)), [138, 100]);
+});
+
+test('tug: the harder version stops once or twice, long enough to notice and never at the very end', () => {
+  const counts = new Set();
+  for (let seed = 1; seed <= 200; seed++) for (const duration of [7480, 8260]) {
+    let now = 0;
+    const sounds = [];
+    const game = rawGame('tug', { seed, twist: true, speed: 1.3, duration, color: '#fff', sfx: (x) => sounds.push([now, x]), good() {}, oops() {}, progress() {}, finish() {}, time: () => now });
+    for (; now <= duration; now += 20) game.draw(g, now);
+    const starts = sounds.filter(([, x]) => x === 'oops').map(([t]) => t);
+    const ends = sounds.filter(([, x]) => x === 'good').map(([t]) => t);
+    counts.add(starts.length);
+    assert.equal(starts.length, ends.length, 'every stop ends in time');
+    starts.forEach((t, i) => {
+      assert.ok(t >= 1200 && ends[i] - t >= 960 && ends[i] - t <= 1440 && ends[i] <= duration - 600, `${seed}: ${t}-${ends[i]}`);
+      if (i) assert.ok(t - ends[i - 1] >= 460, 'time to pull in between');
+    });
+  }
+  assert.deepEqual([...counts].sort(), [1, 2]);
+});
+
+test('fight: the quicker the hit, the more points, down to every 0.02 seconds', () => {
+  for (const twist of [false, true]) for (let seed = 1; seed <= 20; seed++) {
+    // The first one to peek out is always a rival, at 300 ms.
+    const hitAfter = (ms) => Math.max(...[64, 180, 296].flatMap((x) => [172, 344].map((y) => { // one of the six holes, each tried in a new game
+      let now = 0;
+      const game = rawGame('fight', { seed, twist, speed: 1, duration: 9000, color: '#fff', sfx() {}, good() {}, oops() {}, progress() {}, finish() {}, time: () => now, teams: () => [] });
+      now = 300 + ms;
+      game.down(x, y);
+      return game.quality();
+    })));
+    for (let ms = 20; ms < 580; ms += 20) assert.ok(hitAfter(ms) > hitAfter(ms + 20) && hitAfter(ms + 20) > 0, `${seed}: ${ms}`);
+  }
+});
+
+test('fight: of two teams that hit everybody, the one that is a bit faster per throw wins', () => {
+  const playAll = (seed, reaction) => {
+    let now = 0;
+    const game = rawGame('fight', { seed, twist: false, speed: 1.2, duration: 8000, color: '#fff', sfx() {}, good() {}, oops() {}, progress() {}, finish() {}, time: () => now, teams: () => [] });
+    const step = 620 / 1.2;
+    const r = seeded(seed); // the same layout as in the game
+    const holes = [];
+    for (let at = 300; at + 1250 / 1.2 < 7900; at += step) {
+      const free = [0, 1, 2, 3, 4, 5].filter((h) => !holes.slice(-3).includes(h));
+      holes.push(free[Math.floor(r() * free.length)]);
+      r();
+      r();
+      now = at + reaction;
+      game.down(64 + (holes.at(-1) % 3) * 116, holes.at(-1) < 3 ? 172 : 344);
+    }
+    return game.quality();
+  };
+  for (let seed = 1; seed <= 20; seed++) {
+    const [fast, slow] = [playAll(seed, 380), playAll(seed, 400)];
+    assert.ok(slow > 0.5 && fast > slow, `${seed}: ${fast} ${slow}`);
+    assert.equal(livePoints({ game: 'fight', times: 1 }, [slow, fast])[1], 100);
+  }
+});
+
 test('shovel: impossible throws are refused', () => {
   assert.deepEqual(checkThrown(undefined, 0.5, [1, 2]), {});
   assert.deepEqual(checkThrown({ 1: 0.2, 2: 0.3 }, 0.5, [1, 2]), { 1: 0.2, 2: 0.3 });
@@ -163,9 +227,9 @@ test('shovel: aimed snow decides the points on the server', async () => {
   for (const p of all) assert.equal((await p.post('result', { ...where, quality: 0.5, timeMs: 20, oops: 0, thrown: { [target[teamOf(p)]]: 0.5 } })).status, 200);
   const end = await a.until((x) => x.phase === 'scores' && x.round.index === 0);
   const points = Object.fromEntries(end.teams.map((x) => [x.id, x.points]));
-  assert.equal(points[third], 100 * end.round.times);
-  assert.ok(points[third] > points[second] && points[second] > points[first] && points[first] > 0, JSON.stringify(points));
   await s.stop();
+  // 50 at the start, 25 more for shovelling at half of the top speed, and less for what the others threw in.
+  assert.deepEqual([points[third], points[second], points[first]], [75, 69, 63].map((x) => x * end.round.times));
 });
 
 test('fight: throwing wildly does not win', () => {
@@ -212,5 +276,5 @@ test('a result that arrives late or never still counts, and everyone gets the sa
 test('bots play the new team challenges at full strength', () => {
   const round = { game: 'fight', twist: true, duration: 9000 };
   const average = Array.from({ length: 400 }, () => botResult(round, 0.85).quality).reduce((a, b) => a + b) / 400;
-  assert.ok(average > 0.7, String(average));
+  assert.ok(average > 0.42 && average < 0.6, String(average)); // like a person who hits most of them in about 0.4 seconds
 });

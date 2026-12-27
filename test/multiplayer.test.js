@@ -191,3 +191,18 @@ test('the live connection says hello often, so a phone notices a dead one within
   assert.ok(HEARTBEAT_MS <= 5000, 'hello at least every 5 s');
   assert.ok(watchdog >= 2 * HEARTBEAT_MS && watchdog <= 15000, `the phone waits ${watchdog} ms: long enough to miss one hello, short enough not to lose a round`);
 });
+
+test('of two perfect results, the one that is 0.1 seconds faster gets more points', async () => {
+  const s = await startApp({ rooms: { ...FAST, durationScale: 0.5, scoresMs: 2000 } });
+  const a = await s.player('A');
+  const b = await s.player('B', a.code);
+  assert.equal((await a.post('games', { games: ['roof'] })).status, 200);
+  await a.post('start');
+  const { round, gameNo } = await a.until((x) => x.phase === 'play');
+  await sleep(Math.max(0, round.startAt - Date.now()) + 20);
+  for (const [p, timeMs] of [[b, 500], [a, 400]]) assert.equal((await p.post('result', { round: round.index, game: gameNo, quality: 1, timeMs, oops: 0 })).status, 200);
+  const { players } = await a.until((x) => x.phase === 'scores');
+  const points = Object.fromEntries(players.map((p) => [p.name, p.points]));
+  assert.deepEqual(points, { A: 100, B: 99 }, 'who was faster decides, not whose message came first');
+  await s.stop();
+});

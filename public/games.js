@@ -121,6 +121,10 @@ const GUIDES = {
     if (!twist) return false;
     pair(g, y, (c, x, v) => pullSign(c, x, v, true, 1.4), (c, x, v) => pullSign(c, x, v, false, 1.4));
   },
+  fight(g, y, twist) {
+    if (!twist) return false;
+    pair(g, y, (c, x, v) => elf(c, x, v, 1, { color: FOE, character: 2, face: null }), (c, x, v) => { elf(c, x, v, 1, { color: FRIEND, character: 4, face: null }); ornament(c, 'heart', x + 44, v - 48, 15); });
+  },
   shovel(g, y, twist) {
     if (!twist) return false;
     const yard = (c, x, v) => { box(c, x - 46, v + 14, 92, 40, 14, '#fff'); box(c, x - 50, v + 38, 100, 22, 4, '#a8683a'); };
@@ -219,7 +223,7 @@ export const INFO = {
   photo: { title: 'Family Photo', verb: 'SNAP!', line: 'when everyone smiles', change: 'Mind the cat!', fail: 'stars', win: 'Say cheese!', lose: 'Who blinked?' },
   nose: { title: "Santa's Runny Nose", verb: 'SNIFF!', line: 'just in time', change: 'Two Santas!', fail: 'snow', win: 'Clean porridge!', lose: 'Extra topping!' },
   mug: { title: 'Glögi Slide', verb: 'SLIDE!', line: 'to the elf', change: 'Moving elf!', fail: 'stars', win: 'Kippis!', lose: 'Still thirsty!' },
-  tug: { title: 'Tug of War', verb: 'PULL!', line: 'tap tap tap', twistLine: 'only on green', change: 'Wait for green!', back: 'No waiting!', fail: 'snow', win: 'Heave-ho!', lose: 'Face first!', teams: true },
+  tug: { title: 'Tug of War', verb: 'PULL!', line: 'tap tap tap', twistLine: 'stop on red', change: 'Stop on red!', back: 'No stops!', fail: 'snow', win: 'Heave-ho!', lose: 'Face first!', teams: true },
   curling: { title: 'Christmas Curling', verb: 'RUB!', line: 'stop on target', change: 'Slippery ice!', fail: 'snow', win: 'Bullseye ham!', lose: 'Off target!', teams: true },
   fight: { title: 'Snowball Fight', verb: 'THROW!', line: 'at other teams', twistLine: 'not at friends', change: 'Spare your friends!', fail: 'snow', win: 'Snow champions!', lose: 'Snowed under!', teams: true },
   shovel: { title: 'Not My Snow', verb: 'SWIPE!', line: 'at a team', change: 'Mind the umbrellas!', back: 'No umbrellas!', fail: 'snow', win: 'Cleanest yard!', lose: 'Snowed in!', teams: true },
@@ -2781,7 +2785,7 @@ function pullSign(g, x, y, go, s = 1) {
   big(g, x, y, s, () => {
     box(g, -34, -19, 68, 38, 12, INK);
     box(g, -31, -16, 62, 32, 10, go ? '#2f9c62' : '#c93b36');
-    text(g, go ? 'PULL' : 'WAIT', 0, 1, 20, '#fff');
+    text(g, go ? 'PULL' : 'STOP', 0, 1, 20, '#fff');
   });
 }
 /** env.teams() gives every team as { name, color, mine, members: [{ me, name, color, character, face, pull }] }, updated live.
@@ -2794,15 +2798,18 @@ function tug(env, r) {
   let slip = -9999;
   let at = [0, 0]; // where the present is, from the middle (-1 to 1)
   let drawn = 0;
-  // Harder version: green and red take turns, at the same moment for everyone.
+  // Harder version: one or two stops, at the same moment for everyone.
   const reds = [];
   if (env.twist) {
-    for (let t = 1200 + r() * 700; t < env.duration - 900;) {
-      const end = t + 700 + r() * 500;
-      reds.push([t, end]);
-      t = end + 1000 + r() * 900;
+    const count = r() < 0.5 ? 1 : 2;
+    const part = (env.duration - 2200) / count; // each stop has its own part of the round, never right at the start or the end
+    for (let i = 0; i < count; i++) {
+      const long = 1000 + r() * 400;
+      const from = 1300 + i * part + r() * (part - long - 500);
+      reds.push([from, from + long]);
     }
   }
+  let stopped = false; // for the sound
   const snow = Array.from({ length: 24 }, () => [r() * W, r() * H, 5 + r() * 16]);
   const isRed = (t, slack = 0) => reds.some(([a, b]) => t >= a + slack && t < b);
   const quality = () => clamp(pulls / FULL);
@@ -2810,7 +2817,7 @@ function tug(env, r) {
     const t = env.time();
     if (t - last < 45) return;
     last = t;
-    if (isRed(t, 250)) { // a moment to react
+    if (isRed(t, 350)) { // a moment to react
       slip = t;
       pulls = Math.max(0, pulls - SCORING.tug.redTap);
       env.oops();
@@ -2851,11 +2858,14 @@ function tug(env, r) {
       const px = MID[0] + at[0] * 62;
       const py = MID[1] + at[1] * 78;
 
-      g.fillStyle = '#d5e3f3';
+      const red = isRed(now);
+      if (red !== stopped) { stopped = red; env.sfx(red ? 'oops' : 'good'); }
+      const ground = red ? '#c9302c' : '#d5e3f3'; // everything turns red: nobody can miss it
+      g.fillStyle = ground;
       g.fillRect(0, 0, W, H);
-      for (const [x, y, size] of snow) circle(g, x, y, size, '#e6eff9');
-      circle(g, ...MID, 48, '#b3c9e2');
-      circle(g, ...MID, 42, '#d5e3f3');
+      for (const [x, y, size] of snow) circle(g, x, y, size, red ? '#d64541' : '#e6eff9');
+      circle(g, ...MID, 48, red ? '#a82622' : '#b3c9e2');
+      circle(g, ...MID, 42, ground);
       const places = all.map((_, i) => [MID[0] + Math.cos(angle(i, all.length)) * 122, MID[1] + Math.sin(angle(i, all.length)) * 158]);
       places.forEach(([x, y], i) => {
         g.beginPath();
@@ -2877,10 +2887,24 @@ function tug(env, r) {
         }));
         fitText(g, team.mine ? 'Your team' : team.name, x, y + 38, 18, 100, '#fff', { outline: INK });
       });
-      if (env.twist) pullSign(g, W / 2, 28, !isRed(now), 1.15);
+      if (red) {
+        const since = now - reds.find(([a, b]) => now >= a && now < b)[0];
+        big(g, W / 2, 200, 1 + 0.5 * clamp(1 - since / 160), () => { // lands on the rope with a thump
+          const corners = (size) => Array.from({ length: 8 }, (_, i) => { const a = Math.PI / 8 + (i * Math.PI) / 4; return [Math.cos(a) * size, Math.sin(a) * size]; });
+          poly(g, corners(118), INK);
+          poly(g, corners(111), '#fff');
+          poly(g, corners(101), '#e4281f');
+          text(g, 'STOP', 0, 2, 64, '#fff');
+        });
+        text(g, 'Hands off!', W / 2, 40, 38, '#fff', { outline: INK });
+      } else if (env.twist) {
+        const back = reds.find(([, b]) => now >= b && now < b + 600);
+        if (back) text(g, 'PULL!', W / 2, 44, 58, '#24945f', { outline: '#fff' });
+        else pullSign(g, W / 2, 28, true, 1.15);
+      }
       if (now - slip < 450) text(g, 'SLIP!', W / 2, 350, 38, '#c93b36', { outline: '#fff' });
-      else if (now - last < 110) text(g, ['HEAVE', 'HO!'][Math.floor(pulls / 4) % 2], pulls % 2 ? 62 : 298, 350, 28, '#d8433d', { outline: '#fff' });
-      if (!pulls) finger(g, 292, 420 + Math.abs(Math.sin(t / 110)) * 18, Math.sin(t / 55) > 0);
+      else if (!red && now - last < 110) text(g, ['HEAVE', 'HO!'][Math.floor(pulls / 4) % 2], pulls % 2 ? 62 : 298, 350, 28, '#d8433d', { outline: '#fff' });
+      if (!pulls && !red) finger(g, 292, 420 + Math.abs(Math.sin(t / 110)) * 18, Math.sin(t / 55) > 0);
     },
   };
 }
@@ -2938,6 +2962,9 @@ const crew = (g, team, x, y, s, t) => team.members.forEach((m, i) => {
   elf(g, x + (i - (team.members.length - 1) / 2) * 78 * s, y, s, { color: team.color, character: m.character, face: m.face ?? null, mood: 'happy', t: t + i * 60 });
 });
 
+/** In Snowball Fight every rival is red and every friend green, whatever their team's own colour is. */
+const FOE = '#e4504a';
+const FRIEND = '#2fa866';
 function fight(env, r) {
   const HOLES = [0, 1, 2, 3, 4, 5].map((i) => [64 + (i % 3) * 116, i < 3 ? 172 : 344]);
   const step = 620 / env.speed;
@@ -2949,10 +2976,11 @@ function fight(env, r) {
   }
   pops[0].mate = false;
   const total = pops.filter((p) => !p.mate).length;
+  let points = 0; // from the hits: the faster each one, the more, without any limit where it stops mattering
   let wrong = 0;
   let missed = 0;
   let ball = null;
-  const quality = () => clamp((pops.filter((p) => p.hit !== null && !p.mate).length - (wrong * SCORING.fight.friend + missed * SCORING.fight.miss) / 100) / total);
+  const quality = () => clamp((points - (wrong * SCORING.fight.friend + missed * SCORING.fight.miss) / 100) / total);
   const { follow, won } = contest(env, quality);
   const showing = (p, t) => t >= p.at && t < p.at + up && p.hit === null;
   return {
@@ -2964,13 +2992,16 @@ function fight(env, r) {
       ball = { x, y, at: t };
       if (!p) { missed++; env.oops(); return; }
       p.hit = t;
-      if (p.mate) { wrong++; env.oops(); } else env.good();
+      if (p.mate) { wrong++; env.oops(); return; }
+      p.took = (t - p.at) / 1000;
+      points += 1 / (1 + p.took / SCORING.fight.halfAt);
+      env.good();
     },
     update() { env.progress(quality()); },
     draw(g, t) {
       const { teams, rivals, incoming } = follow();
-      const foes = rivals.flatMap((team) => team.members.map((m) => ({ ...m, color: team.color })));
-      const mates = (teams[0]?.members || []).filter((m) => !m.me).map((m) => ({ ...m, color: teams[0].color }));
+      const foes = rivals.flatMap((team) => team.members.map((m) => ({ ...m, color: FOE })));
+      const mates = (teams[0]?.members || []).filter((m) => !m.me).map((m) => ({ ...m, color: FRIEND }));
       night(g, t, 80);
       HOLES.forEach(([x, y], hole) => {
         const p = pops.find((q) => q.hole === hole && t >= q.at && t < (q.hit === null ? q.at + up : q.hit + 380));
@@ -2982,33 +3013,35 @@ function fight(env, r) {
           g.beginPath();
           g.rect(x - 62, y - 100, 124, 122);
           g.clip();
+          if (p.mate) circle(g, x, y - 30 + (1 - rise) * 105, 60, 'rgba(120,235,165,.35)');
+          if (p.mate) ornament(g, 'heart', x + 44, y - 66 + (1 - rise) * 105, 15); // also for those who can't tell red from green
           elf(g, x, y + (1 - rise) * 105, 0.72, { color: who.color, character: who.character, face: who.face ?? null, mood: p.hit === null ? 'happy' : 'sad', t: 0 });
           if (p.hit !== null) for (let i = 0; i < 7; i++) circle(g, x + Math.cos(i * 0.9) * (6 + (t - p.hit) / 12), y - 12 + Math.sin(i * 0.9) * (6 + (t - p.hit) / 12), 8, '#fff');
           g.restore();
         }
         box(g, x - 54, y + 18, 108, 46, 16, '#aebfdc');
-        box(g, x - 54, y + 14, 108, 44, 16, '#fff');
-        if (who) fitText(g, who.name, x, y + 37, 18, 92, INK);
-        if (who && p.mate && p.hit === null) { box(g, x - 40, y - 100, 80, 22, 8, '#fff'); text(g, 'FRIEND', x, y - 88, 16, '#24945f'); }
+        box(g, x - 54, y + 14, 108, 44, 16, who ? who.color : '#fff');
+        if (who) fitText(g, p.mate ? 'FRIEND' : who.name, x, y + 37, p.mate ? 25 : 20, 96, '#fff', { outline: INK });
+        if (who && p.took !== undefined) text(g, `${p.took.toFixed(2)} s`, x, y - 78, 26, '#ffd84f', { outline: INK });
         if (who && p.mate && p.hit !== null) mark(g, false, x, y - 40, 20);
       });
-      elf(g, W / 2, 478, 0.6, { color: env.color, mood: 'happy', t: 0 });
+      elf(g, W / 2, 478, 0.6, { color: FRIEND, mood: 'happy', t: 0 });
       if (ball && t - ball.at < 170) {
         const p = (t - ball.at) / 170;
         circle(g, W / 2 + 28 + (ball.x - W / 2 - 28) * p, 455 + (ball.y - 455) * p, 15 - p * 5, '#fff');
       }
       // what the rivals throw lands on the edges, so it never covers a target
       incoming.forEach((at, i) => { if (t - at < 900) for (let j = 0; j < 4; j++) circle(g, (i % 2 ? W : 0) + (j - 1.5) * 9, 90 + ((i * 137) % 330) + (j % 2) * 14 + (t - at) / 30, 12 * (1 - (t - at) / 900), '#fff'); });
-      powerBar(g, teams);
+      powerBar(g, teams.map((team) => ({ ...team, color: team.mine ? FRIEND : FOE })));
     },
   };
 }
 
-/** How much snow each yard has (0-1), from teams as { id, work, thrown }. Keep the same as `yardStrengths` in src/logic.js. */
+/** How far each yard is from clean (0-1), from teams as { id, work, thrown }. Keep the same as `yardStrengths` in src/logic.js. */
 export const yardSnow = (teams) => teams.map((team) => {
   const landed = teams.reduce((sum, x) => sum + (x === team ? 0 : x.thrown[team.id] ?? 0), 0) / Math.max(1, teams.length - 1);
-  const part = SCORING.shovel.rivalSnow / 100;
-  return Math.round(100 * ((1 - team.work + part * landed) / (1 + part))) / 100;
+  const start = SCORING.shovel.startPoints / 100;
+  return Math.min(1, Math.round(100 * (1 - start - (1 - start) * (team.work - (landed * SCORING.shovel.rivalSnow) / 100))) / 100);
 });
 /** Opens over a yard in the harder version, and snow bounces off. `open` is 0-1. */
 function umbrella(g, x, y, size, open) {
@@ -3030,6 +3063,11 @@ function shovel(env, r) {
   const OPENING = 250; // an umbrella stops nothing before it is open
   const throws = [];
   const sent = {}; // shovelfuls into each team's yard
+  const startSnow = SCORING.shovel.startSnow;
+  const mostOut = SCORING.shovel.mostOut;
+  const FEWEST = startSnow - mostOut; // a yard never has less snow than this
+  /** The snow to draw in a yard that is this far from clean. */
+  const pile = (snow) => startSnow + mostOut * (snow / (1 - SCORING.shovel.startPoints / 100) - 1);
   const landing = []; // the rivals' snow that is on its way here, for showing it
   const heard = new Map();
   const shown = new Map();
@@ -3112,10 +3150,10 @@ function shovel(env, r) {
       const ease = 1 - Math.exp(-Math.max(0, now - drawn) / 220);
       drawn = now;
       const teams = yards().map((team) => {
-        const old = shown.get(team.id) ?? 1 / (1 + SCORING.shovel.rivalSnow / 100);
-        const depth = old + (team.snow - old) * ease;
+        const old = shown.get(team.id) ?? startSnow;
+        const depth = old + (pile(team.snow) - old) * ease;
         shown.set(team.id, depth);
-        return { ...team, depth, value: 1 - depth };
+        return { ...team, depth, value: clamp(1 - (depth - FEWEST) / (mostOut * 1.5)) };
       });
       const rivals = teams.filter((x) => !x.mine);
       const mine = teams[0];
@@ -3130,7 +3168,7 @@ function shovel(env, r) {
       night(g, t, 190);
       const size = Math.min(56, wide * 0.42);
       rivals.forEach((team, i) => {
-        const top = 212 - team.depth * 84;
+        const top = 150 + (startSnow - team.depth) * 0.4;
         const hit = throws.findLast((x) => x.i === i && x.ok);
         const bump = hit && now - hit.at > 380 ? Math.max(0, 1 - (now - hit.at - 380) / 160) * 7 : 0;
         crew(g, team, middle(i), top - 14, rivals.length > 2 ? 0.26 : 0.4, t);
@@ -3150,7 +3188,7 @@ function shovel(env, r) {
       });
       g.fillStyle = '#6f93b8';
       g.fillRect(0, 248, W, H - 248);
-      const top = 480 - (mine?.depth ?? 0.6) * 170;
+      const top = 345 + (startSnow - (mine?.depth ?? startSnow)) * 1.05;
       const lift = Math.max(0, 1 - (now - last) / 180);
       elf(g, 84, top - 26, 0.9, { color: env.color, mood: 'happy', t: 0 });
       line(g, [[122, top - 34], [178, top + 8 - lift * 74]], '#8a5a3c', 8);

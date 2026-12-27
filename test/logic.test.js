@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GAMES, MAX_PLAYERS, buildRounds, checkResult, cleanGames, cleanName, giveAwards, playable, ranking, scoreResult, speedOf, uniqueName } from '../src/logic.js';
+import { GAMES, MAX_PLAYERS, buildRounds, checkResult, cleanGames, cleanName, giveAwards, playable, ranking, scoreResult, speedPointsOf, uniqueName } from '../src/logic.js';
 
 test('a game has 10 different challenges, one bonus in the middle, and a triple last round', () => {
   const seen = new Set();
@@ -25,7 +25,7 @@ test('a game has 10 different challenges, one bonus in the middle, and a triple 
 test('scoring: speed is worth a part of the points in a race, multiplied in special rounds', () => {
   const r = { game: 'wrap', duration: 8000, times: 1 };
   assert.equal(scoreResult(r, { quality: 1, timeMs: 0 }), 100);
-  const { points } = speedOf('wrap');
+  const points = speedPointsOf('wrap');
   assert.equal(scoreResult(r, { quality: 1, timeMs: 8000 }), 100 - points);
   assert.equal(scoreResult(r, { quality: 0.5, timeMs: 8000 }), Math.round((100 - points) / 2));
   assert.equal(scoreResult({ ...r, times: 3 }, { quality: 1, timeMs: 0 }), 300);
@@ -33,16 +33,10 @@ test('scoring: speed is worth a part of the points in a race, multiplied in spec
   assert.equal(scoreResult({ ...r, game: 'drop' }, { quality: 1, timeMs: 8000 }), 100, 'Present Drop lasts the whole round, so speed does not count');
 });
 
-test('where the answer is easy, tapping some tenths of a second faster gives more points', () => {
-  for (const round of buildRounds(Math.random, ['tree', 'swap'])) {
-    const base = speedOf(round.game).quick * round.duration;
-    const at = (ms) => scoreResult({ ...round, times: 1 }, { quality: 1, timeMs: base + ms });
-    assert.equal(at(0), 100);
-    const { points } = speedOf(round.game);
-    // 100 ms slower on each of the 3 picks, and then 300 ms slower.
-    assert.ok(at(0) - at(300) >= Math.floor(points * 0.17), `${round.game} ${at(300)}`);
-    assert.ok(at(0) - at(900) >= Math.floor(points * 0.45), `${round.game} ${at(900)}`);
-    assert.ok(at(900) >= 100 - points);
+test('the pace of bots is a sensible part of the round', () => {
+  for (const [id, { pace, minMs, ms }] of Object.entries(GAMES)) {
+    assert.equal(Boolean(pace), speedPointsOf(id) > 0, `${id}: bots need a pace where speed counts`);
+    if (pace) assert.ok(pace[0] > 0 && pace[0] < pace[1] && pace[1] <= 1 && (id === 'roof' || pace[0] * ms >= minMs), id);
   }
 });
 
