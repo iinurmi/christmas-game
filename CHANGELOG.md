@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Santa's Runny Nose:** there is now an almond in the porridge. Sniff when the drip touches it, and Santa gets the almond too. Santa is higher or lower from game to game, so the drip has a different way to go.
 - **Family Photo:** the sooner you snap after everybody smiles, the more points: up to 10% more than at the last moment.
 - **Tug of War, harder version:** it now stops only once or twice, and nobody can miss it: everything turns red, with a big STOP sign and a sound.
 - **Snowball Fight:** every hit gives more points the faster it is, down to hundredths of a second, and shows how long you took. Rivals are now always red and your own team green, with FRIEND in big letters and a heart.
